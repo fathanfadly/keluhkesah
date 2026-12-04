@@ -1,0 +1,1248 @@
+<script setup>
+import { computed, ref, watch } from 'vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import AppLayout from '@/Layouts/AppLayout.vue';
+import GoogleIcon from '@/Components/GoogleIcon.vue';
+import { renderStandCardToPng } from '@/Utils/standCardRenderer';
+import {
+    ArrowLeft,
+    Download,
+    Printer,
+    Copy,
+    Check,
+    ExternalLink,
+    Pencil,
+    Star,
+    ScanLine,
+    Smartphone,
+    Palette,
+    ImageDown,
+    ImagePlus,
+    Trash2,
+    SlidersHorizontal,
+    Lock,
+    CreditCard,
+    Sparkles,
+    Clock,
+    QrCode,
+} from 'lucide-vue-next';
+
+const props = defineProps({
+    business: { type: Object, required: true },
+    qrSvg: { type: String, required: true },
+    qrSvgBranded: { type: String, required: true },
+    pngAvailable: { type: Boolean, default: true },
+    recentFeedbacks: { type: Array, default: () => [] },
+    salesPlans: { type: Array, default: () => [] },
+    paymentDriver: { type: String, default: 'manual' },
+    manualPayment: { type: Object, default: () => ({}) },
+    canSimulateWebhook: { type: Boolean, default: false },
+    latestOrder: { type: Object, default: null },
+});
+
+const page = usePage();
+const isStaff = computed(() => Boolean(page.props.auth?.user?.is_staff));
+
+const formatRupiah = (amount) =>
+    new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(Number(amount || 0));
+
+const checkoutForm = useForm({
+    plan_code: props.latestOrder?.plan_code || props.salesPlans?.[0]?.code || 'digital_qr',
+});
+
+const manualConfirmForm = useForm({
+    payment_proof_note: props.latestOrder?.payment_proof_note || '',
+});
+
+const simulatingPaid = ref(false);
+
+const scrollToCheckout = () => {
+    const el = document.getElementById('checkout-section');
+    if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+};
+
+const submitCheckout = () => {
+    checkoutForm.post(`/businesses/${props.business.id}/checkout`, {
+        preserveScroll: true,
+    });
+};
+
+const submitManualConfirm = () => {
+    if (!props.latestOrder) return;
+    manualConfirmForm.post(`/orders/${props.latestOrder.id}/confirm-manual`, {
+        preserveScroll: true,
+    });
+};
+
+const simulateOrderPaid = () => {
+    if (!props.latestOrder || simulatingPaid.value) return;
+    simulatingPaid.value = true;
+    router.post(
+        `/orders/${props.latestOrder.id}/simulate-paid`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                simulatingPaid.value = false;
+            },
+        },
+    );
+};
+
+const templates = [
+    {
+        id: 'google',
+        name: 'Google Classic',
+        desc: 'Putih bersih + garis 4 warna',
+        swatchBg: '#FFFFFF',
+        swatchAccent: '#4285F4',
+    },
+    {
+        id: 'minimal',
+        name: 'Minimalis',
+        desc: 'Modern ala akrilik cafe',
+        swatchBg: '#FAFAF9',
+        swatchAccent: '#1C1917',
+    },
+    {
+        id: 'dark',
+        name: 'Dark Elegan',
+        desc: 'Hitam mewah aksen emas',
+        swatchBg: '#111113',
+        swatchAccent: '#FBBF24',
+    },
+    {
+        id: 'brand',
+        name: 'Brand Full',
+        desc: 'Header warna brand usaha',
+        swatchBg: props.business.brand_color || '#0F766E',
+        swatchAccent: '#FFFFFF',
+    },
+];
+
+const overlayLevels = [
+    { label: '0%', value: 0 },
+    { label: '30%', value: 0.3 },
+    { label: '55%', value: 0.55 },
+    { label: '75%', value: 0.75 },
+];
+
+const localBackgroundPreview = ref(null);
+const activeBackgroundUrl = computed(
+    () => localBackgroundPreview.value || props.business.background_url || null,
+);
+
+const selectedTemplate = ref(props.business.background_url ? 'custom' : 'google');
+const overlayTheme = ref('dark'); // 'dark' | 'light'
+const overlayOpacity = ref(0.55);
+
+const qrColorMode = ref('dark'); // 'dark' | 'brand'
+const headline = ref('Beri Kami Ulasan di Google');
+const ctaTitle = ref('Scan QR dengan Kamera HP Anda');
+const ctaSubtitle = ref('Ulasan jujur Anda sangat berarti untuk meningkatkan kualitas layanan kami.');
+const showUrl = ref(true);
+const showTextEditor = ref(false);
+
+const copied = ref(false);
+const exportingStand = ref(false);
+const uploadingBg = ref(false);
+
+watch(
+    () => props.business.background_url,
+    (newUrl) => {
+        if (newUrl) {
+            localBackgroundPreview.value = null;
+            selectedTemplate.value = 'custom';
+        }
+    },
+);
+
+const activeQrSvg = computed(() =>
+    qrColorMode.value === 'brand' ? props.qrSvgBranded : props.qrSvg,
+);
+
+const cleanDisplayUrl = computed(() =>
+    (props.business.public_review_url || '').replace(/^https?:\/\//, ''),
+);
+
+const customOverlayStyle = computed(() => {
+    const a = overlayOpacity.value;
+    if (a <= 0) return {};
+    if (overlayTheme.value === 'dark') {
+        return {
+            background: `linear-gradient(180deg, rgba(10,10,12,${Math.min(0.92, a + 0.12)}) 0%, rgba(10,10,12,${a}) 50%, rgba(10,10,12,${Math.min(0.92, a + 0.16)}) 100%)`,
+        };
+    }
+    return {
+        background: `linear-gradient(180deg, rgba(255,255,255,${Math.min(0.94, a + 0.14)}) 0%, rgba(255,255,255,${a}) 50%, rgba(255,255,255,${Math.min(0.94, a + 0.16)}) 100%)`,
+    };
+});
+
+const downloadUrl = (format) =>
+    `/businesses/${props.business.id}/qr/download?format=${format}&color=${qrColorMode.value}`;
+
+const onBackgroundSelected = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    localBackgroundPreview.value = URL.createObjectURL(file);
+    selectedTemplate.value = 'custom';
+    uploadingBg.value = true;
+
+    router.post(
+        `/businesses/${props.business.id}/background`,
+        { background: file },
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onFinish: () => {
+                uploadingBg.value = false;
+                event.target.value = '';
+            },
+        },
+    );
+};
+
+const removeBackground = () => {
+    uploadingBg.value = true;
+    router.post(
+        `/businesses/${props.business.id}/background`,
+        { remove_background: true },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                localBackgroundPreview.value = null;
+                if (selectedTemplate.value === 'custom') {
+                    selectedTemplate.value = 'google';
+                }
+            },
+            onFinish: () => {
+                uploadingBg.value = false;
+            },
+        },
+    );
+};
+
+const copyPublicUrl = async () => {
+    try {
+        await navigator.clipboard.writeText(props.business.public_review_url);
+        copied.value = true;
+        setTimeout(() => {
+            copied.value = false;
+        }, 1800);
+    } catch {
+        // Ignore clipboard errors
+    }
+};
+
+const downloadStandPng = async () => {
+    if (!props.business.is_unlocked) {
+        scrollToCheckout();
+        return;
+    }
+    if (exportingStand.value) return;
+    exportingStand.value = true;
+
+    try {
+        const dataUrl = await renderStandCardToPng({
+            template: selectedTemplate.value,
+            business: props.business,
+            qrSvg: activeQrSvg.value,
+            qrColorHex: qrColorMode.value === 'brand' ? props.business.brand_color : '#1C1917',
+            backgroundUrl: activeBackgroundUrl.value,
+            overlayTheme: overlayTheme.value,
+            overlayOpacity: overlayOpacity.value,
+            headline: headline.value,
+            ctaTitle: ctaTitle.value,
+            ctaSubtitle: ctaSubtitle.value,
+            showUrl: showUrl.value,
+        });
+
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = `stand-qr-${props.business.slug}-${selectedTemplate.value}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    } finally {
+        exportingStand.value = false;
+    }
+};
+
+const printStand = () => {
+    if (!props.business.is_unlocked) {
+        scrollToCheckout();
+        return;
+    }
+    window.print();
+};
+</script>
+
+<template>
+    <Head :title="`QR & Stand — ${business.name}`" />
+
+    <AppLayout>
+        <!-- Header Bar (hidden on print) -->
+        <div class="no-print mb-7 flex flex-wrap items-end justify-between gap-4">
+            <div>
+                <Link
+                    :href="isStaff ? '/admin/businesses' : '/businesses'"
+                    class="mb-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900"
+                >
+                    <ArrowLeft class="h-3.5 w-3.5" />
+                    {{ isStaff ? 'Kembali ke Usaha Terinput' : 'Daftar Usaha' }}
+                </Link>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h1 class="text-2xl font-extrabold tracking-tight text-stone-950 sm:text-3xl">
+                        {{ business.name }}
+                    </h1>
+                    <span
+                        v-if="!business.is_unlocked"
+                        class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
+                        :class="
+                            business.payment_status === 'pending_verification'
+                                ? 'bg-sky-50 text-sky-700'
+                                : 'bg-amber-100 text-amber-800'
+                        "
+                    >
+                        <Lock class="h-3 w-3" />
+                        {{ business.payment_status === 'pending_verification' ? 'Menunggu Verifikasi' : 'Belum Diaktifkan' }}
+                    </span>
+                    <span
+                        v-else
+                        class="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                        :class="
+                            business.is_active
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-stone-200 text-stone-600'
+                        "
+                    >
+                        {{ business.is_active ? 'Aktif' : 'Nonaktif' }}
+                    </span>
+                    <span
+                        v-if="business.smart_qr_code"
+                        class="inline-flex items-center gap-1 rounded-full bg-stone-900 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white"
+                    >
+                        <QrCode class="h-3 w-3 text-emerald-400" />
+                        {{ business.smart_qr_code }}
+                    </span>
+                </div>
+                <p class="mt-1 text-sm text-stone-600">
+                    Upload background foto/desain usaha Anda atau pilih template bawaan, lalu unduh kartu Stand PNG HD siap cetak.
+                </p>
+            </div>
+
+            <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <Link
+                    :href="isStaff ? `/admin/businesses/${business.id}/edit` : `/businesses/${business.id}/edit`"
+                    class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 sm:flex-none"
+                >
+                    <Pencil class="h-3.5 w-3.5" />
+                    Edit Usaha
+                </Link>
+                <a
+                    :href="`${business.public_review_url}?preview=1`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 sm:flex-none"
+                >
+                    <Smartphone class="h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate">{{ business.is_unlocked ? 'Buka Halaman Review' : 'Preview Halaman Review' }}</span>
+                    <ExternalLink class="h-3 w-3 shrink-0" />
+                </a>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <!-- Left: Live Printable Tabletop QR Stand Preview -->
+            <div class="lg:col-span-5" :class="{ 'no-print': !business.is_unlocked }">
+                <div class="relative lg:sticky lg:top-24">
+                    <!-- CUSTOM FULL-BLEED BACKGROUND TEMPLATE -->
+                    <div
+                        v-if="selectedTemplate === 'custom' && activeBackgroundUrl"
+                        class="print-only-card relative mx-auto max-w-[390px] overflow-hidden rounded-[2rem] border border-stone-200 shadow-2xl shadow-stone-900/20"
+                    >
+                        <img
+                            :src="activeBackgroundUrl"
+                            alt="Background Stand"
+                            class="absolute inset-0 h-full w-full object-cover"
+                        />
+                        <div class="absolute inset-0 transition-all" :style="customOverlayStyle" />
+
+                        <div
+                            class="relative z-10 px-5 pt-8 pb-7 text-center sm:px-7 sm:pt-9"
+                            :class="overlayTheme === 'dark' ? 'text-white' : 'text-stone-950'"
+                        >
+                            <div
+                                class="text-[11px] font-bold tracking-widest uppercase"
+                                :style="{ color: overlayTheme === 'dark' ? '#FBBF24' : business.brand_color }"
+                            >
+                                {{ business.category }}
+                            </div>
+                            <h2
+                                class="mt-1.5 text-2xl font-extrabold tracking-tight"
+                                :class="overlayTheme === 'dark' ? 'drop-shadow-sm text-white' : 'text-stone-950'"
+                            >
+                                {{ business.name }}
+                            </h2>
+
+                            <div
+                                class="mt-4 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold backdrop-blur-sm"
+                                :class="
+                                    overlayTheme === 'dark'
+                                        ? 'border-white/25 bg-white/15 text-white'
+                                        : 'border-stone-900/10 bg-white/90 text-stone-900'
+                                "
+                            >
+                                <GoogleIcon class="h-4 w-4 shrink-0" />
+                                <span>{{ headline }}</span>
+                            </div>
+
+                            <div class="my-4 flex items-center justify-center gap-1.5">
+                                <Star v-for="n in 5" :key="n" class="h-6 w-6 fill-amber-400 text-amber-400 drop-shadow-xs" />
+                            </div>
+
+                            <div class="mx-auto inline-flex items-center justify-center rounded-2xl bg-white p-3.5 shadow-xl sm:p-4">
+                                <div class="h-44 w-44 sm:h-52 sm:w-52 [&>svg]:h-full [&>svg]:w-full" v-html="activeQrSvg" />
+                            </div>
+
+                            <p
+                                class="mt-5 text-sm font-extrabold"
+                                :class="overlayTheme === 'dark' ? 'text-white drop-shadow-xs' : 'text-stone-950'"
+                            >
+                                {{ ctaTitle }}
+                            </p>
+                            <p
+                                class="mt-1 text-xs leading-relaxed"
+                                :class="overlayTheme === 'dark' ? 'text-white/85' : 'text-stone-700'"
+                            >
+                                {{ ctaSubtitle }}
+                            </p>
+
+                            <div
+                                v-if="showUrl"
+                                class="mt-5 truncate border-t pt-3 font-mono text-[11px]"
+                                :class="
+                                    overlayTheme === 'dark'
+                                        ? 'border-white/15 text-white/65'
+                                        : 'border-stone-900/10 text-stone-600'
+                                "
+                            >
+                                {{ cleanDisplayUrl }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TEMPLATE 1: GOOGLE CLASSIC -->
+                    <div
+                        v-else-if="selectedTemplate === 'google'"
+                        class="print-only-card mx-auto max-w-[390px] overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-xl shadow-stone-900/8"
+                    >
+                        <div class="grid h-2.5 grid-cols-4">
+                            <div class="bg-[#4285F4]" />
+                            <div class="bg-[#EA4335]" />
+                            <div class="bg-[#FBBC05]" />
+                            <div class="bg-[#34A853]" />
+                        </div>
+
+                        <div class="px-5 pt-7 pb-7 text-center sm:px-7 sm:pt-8">
+                            <div class="text-[11px] font-bold tracking-widest text-stone-400 uppercase">
+                                {{ business.category }}
+                            </div>
+                            <h2 class="mt-1.5 text-2xl font-extrabold tracking-tight text-stone-950">
+                                {{ business.name }}
+                            </h2>
+
+                            <div class="mt-4 inline-flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-xs font-bold text-stone-900">
+                                <GoogleIcon class="h-4 w-4 shrink-0" />
+                                <span>{{ headline }}</span>
+                            </div>
+
+                            <div class="my-4 flex items-center justify-center gap-1.5">
+                                <Star v-for="n in 5" :key="n" class="h-6 w-6 fill-amber-400 text-amber-400" />
+                            </div>
+
+                            <div class="mx-auto inline-flex items-center justify-center rounded-2xl border-[3px] border-stone-900 bg-white p-3.5 shadow-xs sm:p-4">
+                                <div class="h-44 w-44 sm:h-52 sm:w-52 [&>svg]:h-full [&>svg]:w-full" v-html="activeQrSvg" />
+                            </div>
+
+                            <p class="mt-5 text-sm font-extrabold text-stone-950">{{ ctaTitle }}</p>
+                            <p class="mt-1 text-xs leading-relaxed text-stone-500">{{ ctaSubtitle }}</p>
+
+                            <div
+                                v-if="showUrl"
+                                class="mt-5 truncate border-t border-stone-100 pt-3 font-mono text-[11px] text-stone-400"
+                            >
+                                {{ cleanDisplayUrl }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TEMPLATE 2: MINIMALIS AKRILIK -->
+                    <div
+                        v-else-if="selectedTemplate === 'minimal'"
+                        class="print-only-card mx-auto max-w-[390px] rounded-[2rem] border border-stone-200/90 bg-[#FAFAF9] p-3.5 shadow-xl shadow-stone-900/6 sm:p-4"
+                    >
+                        <div class="rounded-[1.5rem] border border-stone-200/80 bg-white px-5 py-7 text-center sm:px-6 sm:py-8">
+                            <h2 class="text-2xl font-extrabold tracking-tight text-stone-900">
+                                {{ business.name }}
+                            </h2>
+                            <p class="mt-1 text-xs font-medium text-stone-400">{{ business.category }}</p>
+
+                            <div class="mx-auto my-4 h-px w-16 bg-stone-200" />
+
+                            <div class="mb-4 flex items-center justify-center gap-1.5">
+                                <Star v-for="n in 5" :key="n" class="h-5 w-5 fill-amber-400 text-amber-400" />
+                            </div>
+
+                            <div class="mx-auto inline-flex items-center justify-center rounded-2xl border-2 border-stone-200 bg-white p-3.5 sm:p-4">
+                                <div class="h-44 w-44 sm:h-52 sm:w-52 [&>svg]:h-full [&>svg]:w-full" v-html="activeQrSvg" />
+                            </div>
+
+                            <div class="mt-5 inline-flex items-center justify-center gap-2 text-sm font-bold text-stone-900">
+                                <GoogleIcon class="h-4 w-4 shrink-0" />
+                                <span>{{ headline }}</span>
+                            </div>
+                            <p class="mt-1.5 text-xs leading-relaxed text-stone-500">{{ ctaSubtitle }}</p>
+
+                            <div
+                                v-if="showUrl"
+                                class="mt-5 truncate pt-2 font-mono text-[11px] text-stone-400"
+                            >
+                                {{ cleanDisplayUrl }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TEMPLATE 3: DARK ELEGAN -->
+                    <div
+                        v-else-if="selectedTemplate === 'dark'"
+                        class="print-only-card mx-auto max-w-[390px] overflow-hidden rounded-[2rem] bg-[#111113] p-3.5 text-white shadow-2xl shadow-stone-950/30"
+                    >
+                        <div class="rounded-[1.5rem] border border-amber-400/30 px-5 py-7 text-center sm:px-6 sm:py-8">
+                            <div class="text-[11px] font-bold tracking-widest text-amber-400 uppercase">
+                                {{ business.category }}
+                            </div>
+                            <h2 class="mt-1.5 text-2xl font-extrabold tracking-tight text-white">
+                                {{ business.name }}
+                            </h2>
+
+                            <div class="my-4 flex items-center justify-center gap-1.5">
+                                <Star v-for="n in 5" :key="n" class="h-6 w-6 fill-amber-400 text-amber-400" />
+                            </div>
+
+                            <div class="mx-auto inline-flex items-center justify-center rounded-2xl border-[3px] border-amber-400 bg-white p-3.5 shadow-lg sm:p-4">
+                                <div class="h-44 w-44 sm:h-52 sm:w-52 [&>svg]:h-full [&>svg]:w-full" v-html="activeQrSvg" />
+                            </div>
+
+                            <div class="mt-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-bold text-white">
+                                <GoogleIcon class="h-4 w-4 shrink-0" />
+                                <span>{{ headline }}</span>
+                            </div>
+
+                            <p class="mt-3 text-sm font-bold text-stone-100">{{ ctaTitle }}</p>
+                            <p class="mt-1 text-xs leading-relaxed text-stone-400">{{ ctaSubtitle }}</p>
+
+                            <div
+                                v-if="showUrl"
+                                class="mt-5 truncate border-t border-white/10 pt-3 font-mono text-[11px] text-stone-500"
+                            >
+                                {{ cleanDisplayUrl }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TEMPLATE 4: BRAND FULL -->
+                    <div
+                        v-else
+                        class="print-only-card mx-auto max-w-[390px] overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-xl shadow-stone-900/8"
+                    >
+                        <div
+                            class="px-5 py-6 text-center text-white sm:px-6 sm:py-7"
+                            :style="{ backgroundColor: business.brand_color }"
+                        >
+                            <div class="text-[11px] font-bold tracking-widest uppercase opacity-85">
+                                {{ business.category }}
+                            </div>
+                            <h2 class="mt-1.5 text-2xl font-extrabold tracking-tight">
+                                {{ business.name }}
+                            </h2>
+                        </div>
+
+                        <div class="px-5 pt-6 pb-7 text-center sm:px-7">
+                            <div class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3.5 py-1.5 text-xs font-bold text-stone-800">
+                                <GoogleIcon class="h-4 w-4 shrink-0" />
+                                <span>{{ headline }}</span>
+                            </div>
+
+                            <div class="my-4 flex items-center justify-center gap-1.5">
+                                <Star v-for="n in 5" :key="n" class="h-6 w-6 fill-amber-400 text-amber-400" />
+                            </div>
+
+                            <div
+                                class="mx-auto inline-flex items-center justify-center rounded-2xl border-[3px] bg-white p-3.5 shadow-xs sm:p-4"
+                                :style="{ borderColor: qrColorMode === 'brand' ? business.brand_color : '#1C1917' }"
+                            >
+                                <div class="h-44 w-44 sm:h-52 sm:w-52 [&>svg]:h-full [&>svg]:w-full" v-html="activeQrSvg" />
+                            </div>
+
+                            <p class="mt-5 text-sm font-bold text-stone-900">{{ ctaTitle }}</p>
+                            <p class="mt-1 text-xs leading-relaxed text-stone-500">{{ ctaSubtitle }}</p>
+
+                            <div
+                                v-if="showUrl"
+                                class="mt-5 truncate border-t border-stone-100 pt-3 font-mono text-[11px] text-stone-400"
+                            >
+                                {{ cleanDisplayUrl }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- WATERMARK OVERLAY WHEN UNPAID -->
+                    <div
+                        v-if="!business.is_unlocked"
+                        @click="scrollToCheckout"
+                        class="pointer-events-auto absolute inset-0 z-30 mx-auto flex max-w-[390px] cursor-pointer flex-col items-center justify-center rounded-[2rem] bg-stone-950/35 backdrop-blur-[2px] transition hover:bg-stone-950/45"
+                    >
+                        <div class="-rotate-12 rounded-2xl border-2 border-amber-300 bg-stone-950/90 px-5 py-3 text-center shadow-2xl">
+                            <div class="flex items-center justify-center gap-1.5 text-xs font-extrabold tracking-widest text-amber-300 uppercase">
+                                <Lock class="h-3.5 w-3.5" />
+                                Preview — Belum Aktif
+                            </div>
+                            <p class="mt-1 text-[11px] font-medium text-stone-200">
+                                Klik untuk mengaktifkan QR & buka unduhan HD
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Checkout (if unpaid), Background Uploader, Template Picker, Downloads, Links, and Stats -->
+            <div class="no-print space-y-6 lg:col-span-7">
+                <!-- Web Self-Service Paywall & Activation Card -->
+                <section
+                    v-if="!business.is_unlocked"
+                    id="checkout-section"
+                    class="overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-emerald-50/40 p-5 shadow-sm sm:p-6"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+                                <CreditCard class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                                    Sekali Bayar • Aktif Selamanya
+                                </div>
+                                <h2 class="mt-1.5 text-lg font-extrabold text-stone-950">
+                                    Aktifkan QR Code & Buka Unduhan HD
+                                </h2>
+                                <p class="mt-0.5 text-xs leading-relaxed text-stone-600">
+                                    Anda bebas mendesain tampilan Stand QR terlebih dahulu. Selesaikan aktivasi agar QR bisa di-scan pelanggan & file cetak HD terbuka tanpa watermark.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Package Selection -->
+                    <form @submit.prevent="submitCheckout" class="mt-5 space-y-4">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <label
+                                v-for="plan in salesPlans"
+                                :key="plan.code"
+                                class="relative flex cursor-pointer flex-col justify-between rounded-xl border-2 bg-white p-4 transition-all"
+                                :class="
+                                    checkoutForm.plan_code === plan.code
+                                        ? 'border-emerald-600 ring-2 ring-emerald-600/15'
+                                        : 'border-stone-200 hover:border-stone-300'
+                                "
+                            >
+                                <input
+                                    v-model="checkoutForm.plan_code"
+                                    type="radio"
+                                    :value="plan.code"
+                                    class="sr-only"
+                                />
+                                <div>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-sm font-extrabold text-stone-950">{{ plan.name }}</span>
+                                        <span
+                                            v-if="plan.badge"
+                                            class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                                        >
+                                            {{ plan.badge }}
+                                        </span>
+                                    </div>
+                                    <div class="mt-1 font-mono text-xl font-extrabold text-emerald-700">
+                                        {{ formatRupiah(plan.price) }}
+                                    </div>
+                                    <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
+                                        {{ plan.description }}
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
+
+                        <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                            <button
+                                type="submit"
+                                :disabled="checkoutForm.processing"
+                                class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
+                            >
+                                <Sparkles class="h-4 w-4" />
+                                {{
+                                    checkoutForm.processing
+                                        ? 'Memproses Tagihan...'
+                                        : latestOrder
+                                          ? 'Perbarui Paket / Buat Tagihan Baru'
+                                          : paymentDriver === 'midtrans'
+                                            ? 'Bayar Otomatis Sekarang'
+                                            : 'Buat Tagihan Aktivasi'
+                                }}
+                            </button>
+
+                            <a
+                                v-if="latestOrder?.payment_url"
+                                :href="latestOrder.payment_url"
+                                class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-4 py-3 text-xs font-bold text-white hover:bg-stone-800 sm:w-auto"
+                            >
+                                Lanjutkan Pembayaran Gateway
+                                <ExternalLink class="h-3.5 w-3.5" />
+                            </a>
+                        </div>
+                    </form>
+
+                    <!-- Active Invoice / Manual Confirmation / Dev Webhook Simulator -->
+                    <div
+                        v-if="latestOrder && latestOrder.status !== 'paid'"
+                        class="mt-5 space-y-4 rounded-xl border border-stone-200 bg-white p-4"
+                    >
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                            <div>
+                                <div class="text-[11px] font-semibold text-stone-500">Nomor Tagihan Aktif</div>
+                                <div class="font-mono text-sm font-extrabold text-stone-950">
+                                    {{ latestOrder.order_number }} • {{ formatRupiah(latestOrder.amount) }}
+                                </div>
+                            </div>
+                            <span
+                                class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+                                :class="
+                                    latestOrder.status === 'waiting_verification'
+                                        ? 'bg-sky-50 text-sky-700'
+                                        : 'bg-amber-50 text-amber-800'
+                                "
+                            >
+                                <Clock class="h-3.5 w-3.5" />
+                                {{
+                                    latestOrder.status === 'waiting_verification'
+                                        ? 'Menunggu Verifikasi Admin'
+                                        : 'Menunggu Pembayaran'
+                                }}
+                            </span>
+                        </div>
+
+                        <!-- Manual Bank Transfer / QRIS Details -->
+                        <div v-if="paymentDriver === 'manual' && manualPayment" class="space-y-3">
+                            <div class="rounded-xl bg-stone-50 p-3.5 text-xs text-stone-700">
+                                <div class="font-bold text-stone-900">Transfer Pembayaran ke Rekening Resmi:</div>
+                                <div class="mt-1 font-mono text-sm font-extrabold text-emerald-800">
+                                    {{ manualPayment.bank_name }} — {{ manualPayment.account_number }}
+                                </div>
+                                <div class="text-xs text-stone-600">a.n. {{ manualPayment.account_holder }}</div>
+                            </div>
+
+                            <form @submit.prevent="submitManualConfirm" class="space-y-2.5">
+                                <label class="block text-xs font-bold text-stone-800">
+                                    Konfirmasi Bukti Transfer (Nama Pengirim & Bank / E-Wallet)
+                                </label>
+                                <div class="flex flex-col gap-2 sm:flex-row">
+                                    <input
+                                        v-model="manualConfirmForm.payment_proof_note"
+                                        type="text"
+                                        placeholder="Contoh: BCA a.n. Budi Santoso 19:30 WIB"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-emerald-600 focus:outline-none"
+                                    />
+                                    <button
+                                        type="submit"
+                                        :disabled="manualConfirmForm.processing"
+                                        class="shrink-0 rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-800 disabled:opacity-60"
+                                    >
+                                        {{
+                                            latestOrder.status === 'waiting_verification'
+                                                ? 'Perbarui Konfirmasi'
+                                                : 'Kirim Konfirmasi Bayar'
+                                        }}
+                                    </button>
+                                </div>
+                                <p v-if="manualConfirmForm.errors.payment_proof_note" class="text-xs font-medium text-rose-600">
+                                    {{ manualConfirmForm.errors.payment_proof_note }}
+                                </p>
+                            </form>
+                        </div>
+
+                        <!-- Sandbox / Local 1-Click Payment Simulation -->
+                        <div
+                            v-if="canSimulateWebhook"
+                            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5"
+                        >
+                            <span class="text-[11px] font-semibold text-emerald-900">
+                                Mode Testing Lokal: Simulasikan webhook pembayaran lunas otomatis
+                            </span>
+                            <button
+                                type="button"
+                                :disabled="simulatingPaid"
+                                @click="simulateOrderPaid"
+                                class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                            >
+                                {{ simulatingPaid ? 'Memproses...' : '⚡ Simulasi Lunas Instan' }}
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Background & Template Customizer -->
+                <section class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                                <Palette class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-stone-900">Background & Template Stand QR</h2>
+                                <p class="text-xs text-stone-500">Upload background foto/desain sendiri atau pilih template siap pakai.</p>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="showTextEditor = !showTextEditor"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                        >
+                            <SlidersHorizontal class="h-3.5 w-3.5" />
+                            {{ showTextEditor ? 'Sembunyikan Teks' : 'Ubah Teks Stand' }}
+                        </button>
+                    </div>
+
+                    <!-- Custom Background Upload Box -->
+                    <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50/80 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div class="flex h-12 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-white">
+                                    <img
+                                        v-if="activeBackgroundUrl"
+                                        :src="activeBackgroundUrl"
+                                        alt="Thumb Background"
+                                        class="h-full w-full object-cover"
+                                    />
+                                    <ImagePlus v-else class="h-4 w-4 text-stone-400" />
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-stone-900">
+                                        Background Gambar Custom
+                                    </div>
+                                    <div class="text-[11px] text-stone-500">
+                                        Cocok untuk foto tempat, foto menu, atau desain poster Canva (portrait 2:3, maks 4MB).
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label
+                                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
+                                >
+                                    <ImagePlus class="h-3.5 w-3.5" />
+                                    <span>{{ uploadingBg ? 'Mengunggah...' : activeBackgroundUrl ? 'Ganti Background' : 'Upload Background' }}</span>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        class="hidden"
+                                        :disabled="uploadingBg"
+                                        @change="onBackgroundSelected"
+                                    />
+                                </label>
+
+                                <button
+                                    v-if="activeBackgroundUrl"
+                                    type="button"
+                                    :disabled="uploadingBg"
+                                    @click="removeBackground"
+                                    class="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                                >
+                                    <Trash2 class="h-3.5 w-3.5" />
+                                    Hapus
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Overlay controls when Custom Background is selected -->
+                        <div
+                            v-if="activeBackgroundUrl"
+                            class="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/80 pt-3.5"
+                        >
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="selectedTemplate = 'custom'"
+                                    class="rounded-lg px-2.5 py-1 text-xs font-bold transition-colors"
+                                    :class="
+                                        selectedTemplate === 'custom'
+                                            ? 'bg-emerald-700 text-white'
+                                            : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100'
+                                    "
+                                >
+                                    {{ selectedTemplate === 'custom' ? '✓ Pakai Background Ini' : 'Aktifkan Background' }}
+                                </button>
+
+                                <div v-if="selectedTemplate === 'custom'" class="inline-flex rounded-lg bg-white p-0.5 ring-1 ring-stone-200">
+                                    <button
+                                        type="button"
+                                        @click="overlayTheme = 'dark'"
+                                        class="rounded-md px-2.5 py-1 text-[11px] font-semibold"
+                                        :class="overlayTheme === 'dark' ? 'bg-stone-900 text-white' : 'text-stone-600'"
+                                    >
+                                        Teks Putih
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="overlayTheme = 'light'"
+                                        class="rounded-md px-2.5 py-1 text-[11px] font-semibold"
+                                        :class="overlayTheme === 'light' ? 'bg-stone-900 text-white' : 'text-stone-600'"
+                                    >
+                                        Teks Gelap
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div v-if="selectedTemplate === 'custom'" class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[11px] font-semibold text-stone-500">Overlay:</span>
+                                <button
+                                    v-for="lvl in overlayLevels"
+                                    :key="lvl.value"
+                                    type="button"
+                                    @click="overlayOpacity = lvl.value"
+                                    class="rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors"
+                                    :class="
+                                        overlayOpacity === lvl.value
+                                            ? 'bg-emerald-700 text-white'
+                                            : 'bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-100'
+                                    "
+                                >
+                                    {{ lvl.label }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4 Built-in Preset Templates -->
+                    <div class="mt-4">
+                        <div class="mb-2 text-xs font-semibold text-stone-600">Atau pilih template bawaan:</div>
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <button
+                                v-for="tpl in templates"
+                                :key="tpl.id"
+                                type="button"
+                                @click="selectedTemplate = tpl.id"
+                                class="flex flex-col items-start rounded-xl border p-3 text-left transition-all"
+                                :class="
+                                    selectedTemplate === tpl.id
+                                        ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/20'
+                                        : 'border-stone-200 bg-white hover:border-stone-300'
+                                "
+                            >
+                                <div
+                                    class="mb-2 flex h-8 w-full items-center justify-center overflow-hidden rounded-lg border border-stone-200/80"
+                                    :style="{ backgroundColor: tpl.swatchBg }"
+                                >
+                                    <div v-if="tpl.id === 'google'" class="flex h-full w-full flex-col">
+                                        <div class="grid h-1.5 grid-cols-4">
+                                            <span class="bg-[#4285F4]" />
+                                            <span class="bg-[#EA4335]" />
+                                            <span class="bg-[#FBBC05]" />
+                                            <span class="bg-[#34A853]" />
+                                        </div>
+                                        <div class="flex flex-1 items-center justify-center">
+                                            <span class="h-3 w-3 rounded-xs border border-stone-800 bg-white" />
+                                        </div>
+                                    </div>
+                                    <span
+                                        v-else
+                                        class="h-3 w-3 rounded-xs border-2"
+                                        :style="{
+                                            borderColor: tpl.swatchAccent,
+                                            backgroundColor: tpl.id === 'dark' ? '#FFFFFF' : 'transparent',
+                                        }"
+                                    />
+                                </div>
+                                <span class="text-xs font-bold text-stone-900">{{ tpl.name }}</span>
+                                <span class="mt-0.5 text-[10px] leading-snug text-stone-500">{{ tpl.desc }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Optional Live Text Customization -->
+                    <div
+                        v-if="showTextEditor"
+                        class="mt-4 space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-4"
+                    >
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="mb-1 block text-xs font-semibold text-stone-700">Badge / Judul Google</label>
+                                <input
+                                    v-model="headline"
+                                    type="text"
+                                    class="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-emerald-600 focus:outline-none"
+                                />
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-xs font-semibold text-stone-700">Ajakan Scan</label>
+                                <input
+                                    v-model="ctaTitle"
+                                    type="text"
+                                    class="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-emerald-600 focus:outline-none"
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-semibold text-stone-700">Subjudul</label>
+                            <input
+                                v-model="ctaSubtitle"
+                                type="text"
+                                class="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 focus:border-emerald-600 focus:outline-none"
+                            />
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-xs font-medium text-stone-700">
+                            <input
+                                v-model="showUrl"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-stone-300 text-emerald-700"
+                            />
+                            Tampilkan alamat URL di bagian bawah kartu
+                        </label>
+                    </div>
+
+                    <!-- QR Color Switcher -->
+                    <div class="mt-4 flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-semibold text-stone-600">Warna QR:</span>
+                        <div class="inline-flex rounded-xl bg-stone-100 p-1">
+                            <button
+                                type="button"
+                                @click="qrColorMode = 'dark'"
+                                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+                                :class="
+                                    qrColorMode === 'dark'
+                                        ? 'bg-white text-stone-900 shadow-xs'
+                                        : 'text-stone-600 hover:text-stone-900'
+                                "
+                            >
+                                Hitam Klasik
+                            </button>
+                            <button
+                                type="button"
+                                @click="qrColorMode = 'brand'"
+                                class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+                                :class="
+                                    qrColorMode === 'brand'
+                                        ? 'bg-white text-stone-900 shadow-xs'
+                                        : 'text-stone-600 hover:text-stone-900'
+                                "
+                            >
+                                <span
+                                    class="h-2.5 w-2.5 rounded-full"
+                                    :style="{ backgroundColor: business.brand_color }"
+                                />
+                                Warna Brand
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Primary Action Buttons: Full Stand Poster PNG + Print -->
+                    <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <button
+                            type="button"
+                            :disabled="exportingStand"
+                            @click="downloadStandPng"
+                            class="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
+                            :class="
+                                business.is_unlocked
+                                    ? 'bg-emerald-700 hover:bg-emerald-800'
+                                    : 'bg-amber-600 hover:bg-amber-700'
+                            "
+                        >
+                            <Lock v-if="!business.is_unlocked" class="h-4 w-4" />
+                            <ImageDown v-else class="h-4 w-4" />
+                            <span>
+                                {{
+                                    !business.is_unlocked
+                                        ? 'Aktifkan untuk Unduh Stand HD'
+                                        : exportingStand
+                                          ? 'Merender Poster HD...'
+                                          : 'Unduh Kartu Stand (PNG HD)'
+                                }}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="printStand"
+                            class="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-900 bg-stone-900 px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-stone-800"
+                        >
+                            <Lock v-if="!business.is_unlocked" class="h-4 w-4 text-amber-300" />
+                            <Printer v-else class="h-4 w-4" />
+                            {{ business.is_unlocked ? 'Cetak Stand Meja (Print)' : 'Aktifkan untuk Cetak Stand' }}
+                        </button>
+                    </div>
+
+                    <!-- Secondary Actions: Raw QR Code only -->
+                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+                        <span class="text-[11px] font-semibold text-stone-500">Butuh kotak QR-nya saja?</span>
+                        <template v-if="business.is_unlocked">
+                            <a
+                                :href="downloadUrl('svg')"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                            >
+                                <Download class="h-3.5 w-3.5 text-emerald-700" />
+                                QR SVG
+                            </a>
+                            <a
+                                v-if="pngAvailable"
+                                :href="downloadUrl('png')"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                            >
+                                <Download class="h-3.5 w-3.5 text-emerald-700" />
+                                QR PNG
+                            </a>
+                        </template>
+                        <button
+                            v-else
+                            type="button"
+                            @click="scrollToCheckout"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                        >
+                            <Lock class="h-3.5 w-3.5" />
+                            Unduhan SVG/PNG terbuka otomatis setelah aktivasi
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Link & Google Destination Details -->
+                <section class="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6">
+                    <div>
+                        <label class="text-xs font-bold tracking-wider text-stone-500 uppercase">
+                            Link Scan QR (Bisa Dibagikan via WhatsApp / Bio IG)
+                        </label>
+                        <div class="mt-1.5 flex items-center gap-2">
+                            <input
+                                :value="business.public_review_url"
+                                readonly
+                                class="min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 font-mono text-xs text-stone-800"
+                            />
+                            <button
+                                type="button"
+                                @click="copyPublicUrl"
+                                class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+                            >
+                                <Check v-if="copied" class="h-3.5 w-3.5 text-emerald-400" />
+                                <Copy v-else class="h-3.5 w-3.5" />
+                                {{ copied ? 'Tersalin!' : 'Salin' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-xs font-bold tracking-wider text-stone-500 uppercase">
+                            Tujuan Google Review Terhubung
+                        </label>
+                        <div class="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5">
+                            <div class="flex min-w-0 items-center gap-2">
+                                <GoogleIcon class="h-4 w-4 shrink-0" />
+                                <span class="truncate font-mono text-xs text-stone-700">
+                                    {{ business.resolved_google_review_url || 'Belum diatur' }}
+                                </span>
+                            </div>
+                            <a
+                                v-if="business.resolved_google_review_url"
+                                :href="business.resolved_google_review_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                            >
+                                Buka
+                                <ExternalLink class="h-3 w-3" />
+                            </a>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Business Performance Metrics -->
+                <section class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6">
+                    <h2 class="mb-4 text-base font-bold text-stone-900">Statistik Usaha Ini</h2>
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div class="rounded-xl bg-stone-50 p-3.5">
+                            <div class="text-[11px] font-semibold text-stone-500">Total Scan</div>
+                            <div class="mt-1 flex items-center gap-1.5 font-mono text-2xl font-bold text-stone-900">
+                                <ScanLine class="h-4 w-4 text-stone-400" />
+                                {{ business.scans_count }}
+                            </div>
+                        </div>
+                        <div class="rounded-xl bg-emerald-50/70 p-3.5">
+                            <div class="text-[11px] font-semibold text-emerald-800">Klik Google</div>
+                            <div class="mt-1 font-mono text-2xl font-bold text-emerald-900">
+                                {{ business.google_clicks_count }}
+                            </div>
+                        </div>
+                        <div class="rounded-xl bg-stone-50 p-3.5">
+                            <div class="text-[11px] font-semibold text-stone-500">Konversi</div>
+                            <div class="mt-1 font-mono text-2xl font-bold text-stone-900">
+                                {{ business.conversion_rate }}%
+                            </div>
+                        </div>
+                        <div class="rounded-xl bg-amber-50/70 p-3.5">
+                            <div class="text-[11px] font-semibold text-amber-900">Avg Rating</div>
+                            <div class="mt-1 flex items-center gap-1 font-mono text-2xl font-bold text-stone-900">
+                                <Star class="h-4 w-4 fill-amber-400 text-amber-400" />
+                                {{ business.avg_rating ?? '—' }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-if="recentFeedbacks.length > 0" class="mt-5 border-t border-stone-100 pt-5">
+                        <h3 class="mb-3 text-xs font-bold tracking-wider text-stone-500 uppercase">
+                            Ulasan Masuk Terbaru
+                        </h3>
+                        <div class="space-y-2.5">
+                            <div
+                                v-for="fb in recentFeedbacks"
+                                :key="fb.id"
+                                class="rounded-xl border border-stone-100 bg-stone-50/70 p-3"
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-bold text-stone-900">{{ fb.reviewer_name }}</span>
+                                        <div class="flex items-center gap-0.5">
+                                            <Star
+                                                v-for="n in 5"
+                                                :key="n"
+                                                class="h-3 w-3"
+                                                :class="n <= fb.rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'"
+                                            />
+                                        </div>
+                                    </div>
+                                    <span class="text-[11px] text-stone-400">{{ fb.created_at_human }}</span>
+                                </div>
+                                <p v-if="fb.comment" class="mt-1 text-xs text-stone-600">
+                                    "{{ fb.comment }}"
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </AppLayout>
+</template>

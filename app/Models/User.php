@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Models;
+
+// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+use Illuminate\Support\Str;
+
+#[Fillable(['name', 'email', 'password', 'role', 'phone', 'claim_token', 'claim_token_expires_at'])]
+#[Hidden(['password', 'remember_token', 'claim_token'])]
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable;
+
+    public const ROLE_ADMIN = 'admin';
+
+    public const ROLE_SALES = 'sales';
+
+    public const ROLE_CUSTOMER = 'customer';
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'claim_token_expires_at' => 'datetime',
+            'password' => 'hashed',
+        ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role, [self::ROLE_ADMIN, self::ROLE_SALES], true);
+    }
+
+    public function issueClaimToken(int $validDays = 30): string
+    {
+        do {
+            $token = Str::random(48);
+        } while (static::query()->where('claim_token', $token)->exists());
+
+        $this->forceFill([
+            'claim_token' => $token,
+            'claim_token_expires_at' => now()->addDays($validDays),
+        ])->save();
+
+        return $token;
+    }
+
+    public function claimAccountUrl(): ?string
+    {
+        if (! $this->hasPendingClaim()) {
+            return null;
+        }
+
+        return rtrim((string) config('app.url'), '/').'/claim-account/'.$this->claim_token;
+    }
+
+    public function hasPendingClaim(): bool
+    {
+        if (! $this->claim_token) {
+            return false;
+        }
+
+        if ($this->claim_token_expires_at && $this->claim_token_expires_at->isPast()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function businesses(): HasMany
+    {
+        return $this->hasMany(Business::class);
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
+    public function reviewFeedbacks(): HasManyThrough
+    {
+        return $this->hasManyThrough(ReviewFeedback::class, Business::class);
+    }
+}
