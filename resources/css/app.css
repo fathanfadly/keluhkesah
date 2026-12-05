@@ -8,6 +8,19 @@
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Luxury Forest Noir & Warm Champagne Palette — harmonized with BrandLogo (#061912 + #EFE7D6) */
+    --color-emerald-50: #f4f3ee;
+    --color-emerald-100: #eae6da;
+    --color-emerald-200: #d8d1be;
+    --color-emerald-300: #c2b79c;
+    --color-emerald-400: #d9cca9;
+    --color-emerald-500: #24523e;
+    --color-emerald-600: #143628;
+    --color-emerald-700: #0a241a;
+    --color-emerald-800: #061912;
+    --color-emerald-900: #061912;
+    --color-emerald-950: #04110c;
 }
 
 @layer base {
@@ -19,6 +32,11 @@
     [role="button"]:not([aria-disabled="true"]),
     a[href] {
         cursor: pointer;
+    }
+
+    input[type="checkbox"],
+    input[type="radio"] {
+        accent-color: #0a241a;
     }
 }
 

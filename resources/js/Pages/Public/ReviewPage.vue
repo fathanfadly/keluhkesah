@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 import {
     Star,
     MapPin,
@@ -332,8 +333,9 @@ const submitAndContinue = async (goToGoogle) => {
             </div>
         </main>
 
-        <p class="mt-6 text-[11px] font-medium text-stone-400">
-            Didukung oleh <span class="font-bold text-stone-500">Keluh Kesah</span>
-        </p>
+        <div class="mt-6 flex items-center justify-center gap-1.5 text-[11px] font-medium text-stone-400">
+            <BrandLogo size-class="h-4 w-4" />
+            <span>Didukung oleh <span class="font-bold text-stone-500">Keluh Kesah</span></span>
+        </div>
     </div>
 </template>

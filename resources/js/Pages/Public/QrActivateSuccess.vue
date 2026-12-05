@@ -11,6 +11,7 @@ import {
     KeyRound,
     ArrowRight,
 } from 'lucide-vue-next';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     handoff: { type: Object, required: true },
@@ -38,6 +39,12 @@ const copyText = async (key, value) => {
 
     <div class="min-h-screen bg-[#FAFAF8] px-4 py-6 sm:py-10">
         <div class="mx-auto w-full max-w-lg space-y-5">
+            <div class="flex justify-center">
+                <Link href="/" class="inline-flex items-center gap-2">
+                    <BrandLogo size-class="h-8 w-8" />
+                    <span class="text-base font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
+                </Link>
+            </div>
             <div class="flex flex-col items-center rounded-3xl border border-emerald-200 bg-white p-5 text-center shadow-sm sm:p-7">
                 <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
                     <CheckCircle2 class="h-8 w-8" />
