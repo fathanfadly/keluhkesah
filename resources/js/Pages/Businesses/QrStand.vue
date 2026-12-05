@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
-import { renderStandCardToPng } from '@/Utils/standCardRenderer';
+import { renderStandCardToPng, renderStandCardToPdf } from '@/Utils/standCardRenderer';
 import {
     ArrowLeft,
     Download,
@@ -25,6 +25,13 @@ import {
     Sparkles,
     Clock,
     QrCode,
+    FileDown,
+    Truck,
+    Package,
+    CheckCircle2,
+    Receipt,
+    RefreshCw,
+    Wifi,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -38,10 +45,12 @@ const props = defineProps({
     manualPayment: { type: Object, default: () => ({}) },
     canSimulateWebhook: { type: Boolean, default: false },
     latestOrder: { type: Object, default: null },
+    physicalOrder: { type: Object, default: null },
 });
 
 const page = usePage();
 const isStaff = computed(() => Boolean(page.props.auth?.user?.is_staff));
+const remainingQuota = computed(() => Number(page.props.auth?.user?.digital_qr_quota || 0));
 
 const formatRupiah = (amount) =>
     new Intl.NumberFormat('id-ID', {
@@ -50,15 +59,49 @@ const formatRupiah = (amount) =>
         maximumFractionDigits: 0,
     }).format(Number(amount || 0));
 
+const defaultPlanCode = () => {
+    const validCodes = (props.salesPlans || []).map((p) => p.code);
+    if (props.latestOrder?.plan_code && validCodes.includes(props.latestOrder.plan_code)) {
+        return props.latestOrder.plan_code;
+    }
+    return props.salesPlans?.[0]?.code || 'digital_pdf';
+};
+
 const checkoutForm = useForm({
-    plan_code: props.latestOrder?.plan_code || props.salesPlans?.[0]?.code || 'digital_qr',
+    plan_code: defaultPlanCode(),
+    shipping_name: props.latestOrder?.shipping_name || page.props.auth?.user?.name || '',
+    shipping_phone: props.latestOrder?.shipping_phone || page.props.auth?.user?.phone || props.business.phone || '',
+    shipping_address: props.latestOrder?.shipping_address || props.business.address || '',
+    shipping_city: props.latestOrder?.shipping_city || '',
+    shipping_postal_code: props.latestOrder?.shipping_postal_code || '',
+    shipping_notes: props.latestOrder?.shipping_notes || '',
 });
+
+const selectedPlanObj = computed(() =>
+    (props.salesPlans || []).find((p) => p.code === checkoutForm.plan_code) || null,
+);
+const isPhysicalSelected = computed(
+    () => selectedPlanObj.value?.fulfillment_type === 'physical_nfc' || checkoutForm.plan_code === 'acrylic_nfc',
+);
+const showPhysicalUpsellForm = ref(false);
 
 const manualConfirmForm = useForm({
     payment_proof_note: props.latestOrder?.payment_proof_note || '',
 });
 
 const simulatingPaid = ref(false);
+const activatingQuota = ref(false);
+const checkingPayment = ref(false);
+const copiedResi = ref(false);
+
+const pdfLayout = ref('a4_2up');
+const exportingPdf = ref(false);
+
+const pdfLayouts = [
+    { id: 'a4_2up', label: '2× A6 (1 Lembar A4)', desc: 'Hemat kertas, siap potong & tempel' },
+    { id: 'a4_4up', label: '4× Stiker (1 Lembar A4)', desc: 'Cocok tempel di meja, kasir & kaca' },
+    { id: 'a5_single', label: '1× Poster A5', desc: 'Ukuran besar untuk kasir / dinding' },
+];
 
 const scrollToCheckout = () => {
     const el = document.getElementById('checkout-section');
@@ -71,6 +114,36 @@ const submitCheckout = () => {
     checkoutForm.post(`/businesses/${props.business.id}/checkout`, {
         preserveScroll: true,
     });
+};
+
+const activateWithQuota = () => {
+    if (activatingQuota.value) return;
+    activatingQuota.value = true;
+    router.post(
+        `/businesses/${props.business.id}/activate-with-quota`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                activatingQuota.value = false;
+            },
+        },
+    );
+};
+
+const checkOrderStatus = () => {
+    if (!props.latestOrder || checkingPayment.value) return;
+    checkingPayment.value = true;
+    router.post(
+        `/orders/${props.latestOrder.id}/check-status`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                checkingPayment.value = false;
+            },
+        },
+    );
 };
 
 const submitManualConfirm = () => {
@@ -94,6 +167,27 @@ const simulateOrderPaid = () => {
         },
     );
 };
+
+const copyResi = async () => {
+    if (!props.physicalOrder?.shipping_tracking_number) return;
+    try {
+        await navigator.clipboard.writeText(props.physicalOrder.shipping_tracking_number);
+        copiedResi.value = true;
+        setTimeout(() => {
+            copiedResi.value = false;
+        }, 1800);
+    } catch {
+        // Ignore clipboard errors
+    }
+};
+
+const fulfillmentStepIndex = computed(() => {
+    const st = props.physicalOrder?.fulfillment_status;
+    if (st === 'delivered') return 3;
+    if (st === 'shipped') return 2;
+    if (st === 'printing_and_nfc') return 1;
+    return 0;
+});
 
 const templates = [
     {
@@ -272,6 +366,45 @@ const downloadStandPng = async () => {
         document.body.removeChild(link);
     } finally {
         exportingStand.value = false;
+    }
+};
+
+const downloadStandPdf = async () => {
+    if (!props.business.is_unlocked) {
+        scrollToCheckout();
+        return;
+    }
+    if (exportingPdf.value) return;
+    exportingPdf.value = true;
+
+    try {
+        const pdfBlob = await renderStandCardToPdf(
+            {
+                template: selectedTemplate.value,
+                business: props.business,
+                qrSvg: activeQrSvg.value,
+                qrColorHex: qrColorMode.value === 'brand' ? props.business.brand_color : '#1C1917',
+                backgroundUrl: activeBackgroundUrl.value,
+                overlayTheme: overlayTheme.value,
+                overlayOpacity: overlayOpacity.value,
+                headline: headline.value,
+                ctaTitle: ctaTitle.value,
+                ctaSubtitle: ctaSubtitle.value,
+                showUrl: showUrl.value,
+            },
+            pdfLayout.value,
+        );
+
+        const url = URL.createObjectURL(pdfBlob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `keluhkesah-print-${props.business.slug}-${pdfLayout.value}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } finally {
+        exportingPdf.value = false;
     }
 };
 
@@ -625,29 +758,69 @@ const printStand = () => {
 
             <!-- Right: Checkout (if unpaid), Background Uploader, Template Picker, Downloads, Links, and Stats -->
             <div class="no-print space-y-6 lg:col-span-7">
-                <!-- Web Self-Service Paywall & Activation Card -->
+                <!-- Web Self-Service Paywall & Activation Card (or Physical Upgrade Form) -->
                 <section
-                    v-if="!business.is_unlocked"
+                    v-if="!business.is_unlocked || showPhysicalUpsellForm"
                     id="checkout-section"
-                    class="overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-emerald-50/40 p-5 shadow-sm sm:p-6"
+                    class="overflow-hidden rounded-2xl border-2 border-emerald-800/20 bg-gradient-to-br from-emerald-50/80 via-white to-stone-50 p-5 shadow-sm sm:p-6"
                 >
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="flex items-start gap-3">
-                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
-                                <CreditCard class="h-5 w-5" />
-                            </div>
+                    <!-- 1-Click Activate with Existing Quota Banner -->
+                    <div
+                        v-if="!business.is_unlocked && remainingQuota > 0"
+                        class="mb-5 flex flex-col gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <div class="flex items-start gap-2.5">
+                            <Sparkles class="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
                             <div>
-                                <div class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                                    Sekali Bayar • Aktif Selamanya
+                                <div class="text-xs font-extrabold text-emerald-950">
+                                    Anda memiliki {{ remainingQuota }} sisa kuota Paket PDF!
                                 </div>
-                                <h2 class="mt-1.5 text-lg font-extrabold text-stone-950">
-                                    Aktifkan QR Code & Buka Unduhan HD
-                                </h2>
-                                <p class="mt-0.5 text-xs leading-relaxed text-stone-600">
-                                    Anda bebas mendesain tampilan Stand QR terlebih dahulu. Selesaikan aktivasi agar QR bisa di-scan pelanggan & file cetak HD terbuka tanpa watermark.
+                                <p class="mt-0.5 text-[11px] text-emerald-900/80">
+                                    Aktifkan barcode usaha ini langsung tanpa bayar lagi menggunakan 1 kuota Anda.
                                 </p>
                             </div>
                         </div>
+                        <button
+                            type="button"
+                            :disabled="activatingQuota"
+                            @click="activateWithQuota"
+                            class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-900 disabled:opacity-60"
+                        >
+                            <CheckCircle2 class="h-4 w-4" />
+                            {{ activatingQuota ? 'Mengaktifkan...' : 'Aktifkan Pakai 1 Kuota' }}
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-[#EFE7D6] shadow-xs">
+                                <CreditCard class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                                    Sekali Bayar • Tanpa Biaya Bulanan
+                                </div>
+                                <h2 class="mt-1.5 text-lg font-extrabold text-stone-950">
+                                    {{
+                                        showPhysicalUpsellForm && business.is_unlocked
+                                            ? 'Pesan Stand Akrilik + Chip NFC Fisik'
+                                            : 'Pilih Paket Aktivasi QR & Stand'
+                                    }}
+                                </h2>
+                                <p class="mt-0.5 text-xs leading-relaxed text-stone-600">
+                                    Desain stand di samping bebas Anda ubah dulu. Setelah lunas, file PDF siap print langsung terbuka dan QR aktif selamanya.
+                                </p>
+                            </div>
+                        </div>
+
+                        <button
+                            v-if="showPhysicalUpsellForm && business.is_unlocked"
+                            type="button"
+                            @click="showPhysicalUpsellForm = false"
+                            class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+                        >
+                            Tutup
+                        </button>
                     </div>
 
                     <!-- Package Selection -->
@@ -656,10 +829,11 @@ const printStand = () => {
                             <label
                                 v-for="plan in salesPlans"
                                 :key="plan.code"
+                                v-show="!business.is_unlocked || plan.fulfillment_type === 'physical_nfc'"
                                 class="relative flex cursor-pointer flex-col justify-between rounded-xl border-2 bg-white p-4 transition-all"
                                 :class="
                                     checkoutForm.plan_code === plan.code
-                                        ? 'border-emerald-600 ring-2 ring-emerald-600/15'
+                                        ? 'border-emerald-700 ring-2 ring-emerald-700/15'
                                         : 'border-stone-200 hover:border-stone-300'
                                 "
                             >
@@ -670,23 +844,129 @@ const printStand = () => {
                                     class="sr-only"
                                 />
                                 <div>
-                                    <div class="flex items-center justify-between gap-2">
+                                    <div class="flex flex-wrap items-center justify-between gap-1.5">
                                         <span class="text-sm font-extrabold text-stone-950">{{ plan.name }}</span>
                                         <span
                                             v-if="plan.badge"
-                                            class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                                            class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900"
                                         >
                                             {{ plan.badge }}
                                         </span>
                                     </div>
-                                    <div class="mt-1 font-mono text-xl font-extrabold text-emerald-700">
+                                    <div class="mt-1.5 font-mono text-2xl font-extrabold text-emerald-800">
                                         {{ formatRupiah(plan.price) }}
                                     </div>
                                     <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
                                         {{ plan.description }}
                                     </p>
+                                    <ul v-if="plan.features?.length" class="mt-3 space-y-1.5 border-t border-stone-100 pt-2.5">
+                                        <li
+                                            v-for="(feat, idx) in plan.features"
+                                            :key="idx"
+                                            class="flex items-start gap-1.5 text-[11px] text-stone-700"
+                                        >
+                                            <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                                            <span>{{ feat }}</span>
+                                        </li>
+                                    </ul>
                                 </div>
                             </label>
+                        </div>
+
+                        <!-- Shipping Details Form (Only for Paket Stand Akrilik + NFC) -->
+                        <div
+                            v-if="isPhysicalSelected"
+                            class="space-y-3 rounded-xl border border-stone-200 bg-white p-4"
+                        >
+                            <div class="flex items-center gap-2 border-b border-stone-100 pb-2.5">
+                                <Truck class="h-4 w-4 text-emerald-700" />
+                                <div>
+                                    <div class="text-xs font-extrabold text-stone-900">
+                                        Alamat Pengiriman Stand Akrilik + NFC
+                                    </div>
+                                    <p class="text-[11px] text-stone-500">
+                                        Kami cetak, program chip NFC ke link usaha ini, lalu kirim ke alamat di bawah.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">Nama Penerima *</label>
+                                    <input
+                                        v-model="checkoutForm.shipping_name"
+                                        type="text"
+                                        required
+                                        placeholder="Nama lengkap penerima"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                    <p v-if="checkoutForm.errors.shipping_name" class="mt-1 text-[11px] font-medium text-rose-600">
+                                        {{ checkoutForm.errors.shipping_name }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">No. WhatsApp Penerima *</label>
+                                    <input
+                                        v-model="checkoutForm.shipping_phone"
+                                        type="text"
+                                        required
+                                        placeholder="Contoh: 081234567890"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                    <p v-if="checkoutForm.errors.shipping_phone" class="mt-1 text-[11px] font-medium text-rose-600">
+                                        {{ checkoutForm.errors.shipping_phone }}
+                                    </p>
+                                </div>
+
+                                <div class="sm:col-span-2">
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">Alamat Lengkap *</label>
+                                    <textarea
+                                        v-model="checkoutForm.shipping_address"
+                                        rows="2"
+                                        required
+                                        placeholder="Jalan, nomor bangunan, RT/RW, kelurahan, kecamatan..."
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                    <p v-if="checkoutForm.errors.shipping_address" class="mt-1 text-[11px] font-medium text-rose-600">
+                                        {{ checkoutForm.errors.shipping_address }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">Kota / Kabupaten *</label>
+                                    <input
+                                        v-model="checkoutForm.shipping_city"
+                                        type="text"
+                                        required
+                                        placeholder="Contoh: Bandung / Jakarta Selatan"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                    <p v-if="checkoutForm.errors.shipping_city" class="mt-1 text-[11px] font-medium text-rose-600">
+                                        {{ checkoutForm.errors.shipping_city }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">Kode Pos (Opsional)</label>
+                                    <input
+                                        v-model="checkoutForm.shipping_postal_code"
+                                        type="text"
+                                        placeholder="Contoh: 40115"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                </div>
+
+                                <div class="sm:col-span-2">
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">Catatan Pengiriman / Desain (Opsional)</label>
+                                    <input
+                                        v-model="checkoutForm.shipping_notes"
+                                        type="text"
+                                        placeholder="Contoh: Warna stand hitam, patokan depan minimarket..."
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
                         </div>
 
                         <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
@@ -699,22 +979,31 @@ const printStand = () => {
                                 {{
                                     checkoutForm.processing
                                         ? 'Memproses Tagihan...'
-                                        : latestOrder
-                                          ? 'Perbarui Paket / Buat Tagihan Baru'
-                                          : paymentDriver === 'midtrans'
-                                            ? 'Bayar Otomatis Sekarang'
-                                            : 'Buat Tagihan Aktivasi'
+                                        : paymentDriver === 'midtrans'
+                                          ? `Bayar Otomatis (${formatRupiah(selectedPlanObj?.price || 20000)})`
+                                          : `Buat Tagihan (${formatRupiah(selectedPlanObj?.price || 20000)})`
                                 }}
                             </button>
 
                             <a
-                                v-if="latestOrder?.payment_url"
+                                v-if="latestOrder && latestOrder.status !== 'paid' && latestOrder.payment_url"
                                 :href="latestOrder.payment_url"
                                 class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-4 py-3 text-xs font-bold text-white hover:bg-stone-800 sm:w-auto"
                             >
                                 Lanjutkan Pembayaran Gateway
                                 <ExternalLink class="h-3.5 w-3.5" />
                             </a>
+
+                            <button
+                                v-if="latestOrder && latestOrder.status !== 'paid' && paymentDriver === 'midtrans'"
+                                type="button"
+                                :disabled="checkingPayment"
+                                @click="checkOrderStatus"
+                                class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-3 text-xs font-bold text-stone-800 hover:bg-stone-50 disabled:opacity-60 sm:w-auto"
+                            >
+                                <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': checkingPayment }" />
+                                {{ checkingPayment ? 'Mengecek...' : 'Cek Status Pembayaran' }}
+                            </button>
                         </div>
                     </form>
 
@@ -759,7 +1048,7 @@ const printStand = () => {
 
                             <form @submit.prevent="submitManualConfirm" class="space-y-2.5">
                                 <label class="block text-xs font-bold text-stone-800">
-                                    Konfirmasi Bukti Transfer (Nama Pengirim & Bank / E-Wallet)
+                                    Konfirmasi Bukti Transfer (Nama Pengirim &amp; Bank / E-Wallet)
                                 </label>
                                 <div class="flex flex-col gap-2 sm:flex-row">
                                     <input
@@ -803,6 +1092,138 @@ const printStand = () => {
                                 {{ simulatingPaid ? 'Memproses...' : '⚡ Simulasi Lunas Instan' }}
                             </button>
                         </div>
+                    </div>
+                </section>
+
+                <!-- Post-Payment: Stand Akrilik + NFC Delivery & Tracking Card -->
+                <section
+                    v-if="physicalOrder && physicalOrder.status === 'paid'"
+                    class="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs sm:p-6"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-[#EFE7D6]">
+                                <Package class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                                    <Wifi class="h-3 w-3" />
+                                    Pesanan Stand Akrilik + NFC
+                                </div>
+                                <h2 class="mt-1 text-base font-extrabold text-stone-950">
+                                    Status Penyerahan &amp; Pengiriman Fisik
+                                </h2>
+                                <p class="text-xs text-stone-500">
+                                    Invoice <span class="font-mono font-bold text-stone-700">{{ physicalOrder.order_number }}</span>
+                                    • Lunas {{ physicalOrder.paid_at_human }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <Link
+                            :href="`/orders/${physicalOrder.id}/invoice`"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold text-stone-800 hover:bg-stone-100"
+                        >
+                            <Receipt class="h-3.5 w-3.5 text-emerald-700" />
+                            Lihat Invoice
+                        </Link>
+                    </div>
+
+                    <!-- 4-Step Progress Bar -->
+                    <div class="mt-5 grid grid-cols-4 gap-2">
+                        <div
+                            v-for="(stepLabel, idx) in ['Lunas', 'Cetak & NFC', 'Dikirim', 'Diterima']"
+                            :key="stepLabel"
+                            class="rounded-xl border px-2.5 py-2 text-center"
+                            :class="
+                                idx <= fulfillmentStepIndex
+                                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                                    : 'border-stone-200 bg-stone-50 text-stone-400'
+                            "
+                        >
+                            <div class="text-[10px] font-bold">0{{ idx + 1 }}</div>
+                            <div class="mt-0.5 text-[11px] font-extrabold">{{ stepLabel }}</div>
+                        </div>
+                    </div>
+
+                    <!-- Shipping Destination & Tracking Number -->
+                    <div class="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-stone-50 p-3.5 text-xs sm:grid-cols-2">
+                        <div>
+                            <div class="text-[10px] font-bold tracking-wider text-stone-500 uppercase">Tujuan Pengiriman</div>
+                            <div class="mt-1 font-bold text-stone-900">
+                                {{ physicalOrder.shipping_name }} ({{ physicalOrder.shipping_phone }})
+                            </div>
+                            <div class="mt-0.5 text-stone-600">
+                                {{ physicalOrder.shipping_address }}, {{ physicalOrder.shipping_city }}
+                                {{ physicalOrder.shipping_postal_code }}
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="text-[10px] font-bold tracking-wider text-stone-500 uppercase">Kurir &amp; Nomor Resi</div>
+                            <template v-if="physicalOrder.shipping_tracking_number">
+                                <div class="mt-1 font-bold text-stone-900">
+                                    {{ physicalOrder.shipping_courier || 'Ekspedisi' }}
+                                </div>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <code class="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-extrabold text-emerald-800 ring-1 ring-stone-200">
+                                        {{ physicalOrder.shipping_tracking_number }}
+                                    </code>
+                                    <button
+                                        type="button"
+                                        @click="copyResi"
+                                        class="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-stone-800"
+                                    >
+                                        <Check v-if="copiedResi" class="h-3 w-3 text-emerald-400" />
+                                        <Copy v-else class="h-3 w-3" />
+                                        {{ copiedResi ? 'Tersalin' : 'Salin' }}
+                                    </button>
+                                </div>
+                            </template>
+                            <p v-else class="mt-1 text-stone-500">
+                                Sedang dalam proses cetak &amp; penulisan chip NFC. Nomor resi akan muncul di sini &amp; dikirim via WhatsApp saat paket dikirim.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Post-Payment: Digital Active Summary + Optional Upgrade to Acrylic + NFC -->
+                <section
+                    v-else-if="business.is_unlocked && !isStaff && !showPhysicalUpsellForm"
+                    class="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="flex items-start gap-2.5">
+                        <CheckCircle2 class="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                        <div class="text-xs">
+                            <div class="font-extrabold text-emerald-950">
+                                QR Code &amp; PDF Siap Print Sudah Aktif!
+                                <span v-if="remainingQuota > 0" class="ml-1.5 rounded-full bg-white px-2 py-0.5 font-mono text-[11px] text-emerald-800">
+                                    Sisa Kuota: {{ remainingQuota }} Usaha
+                                </span>
+                            </div>
+                            <p class="mt-0.5 text-emerald-900/80">
+                                Unduh file PDF siap print di bawah, atau pesan juga versi fisik <strong>Stand Akrilik + Chip NFC (Rp 45.000)</strong>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex shrink-0 flex-wrap items-center gap-2">
+                        <Link
+                            v-if="latestOrder && latestOrder.status === 'paid'"
+                            :href="`/orders/${latestOrder.id}/invoice`"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50"
+                        >
+                            <Receipt class="h-3.5 w-3.5 text-emerald-700" />
+                            Invoice
+                        </Link>
+                        <button
+                            type="button"
+                            @click="checkoutForm.plan_code = 'acrylic_nfc'; showPhysicalUpsellForm = true"
+                            class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-900"
+                        >
+                            <Wifi class="h-3.5 w-3.5" />
+                            Pesan Akrilik + NFC
+                        </button>
                     </div>
                 </section>
 
@@ -1061,13 +1482,70 @@ const printStand = () => {
                         </div>
                     </div>
 
-                    <!-- Primary Action Buttons: Full Stand Poster PNG + Print -->
-                    <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <!-- PDF Ready-to-Print Layout Picker & Primary Download -->
+                    <div class="mt-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <FileDown class="h-4 w-4 text-emerald-700" />
+                                <span class="text-xs font-extrabold text-stone-900">
+                                    Unduh PDF Siap Print (Tinggal Cetak & Tempel)
+                                </span>
+                            </div>
+                            <span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                                Garis Potong Otomatis
+                            </span>
+                        </div>
+
+                        <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <button
+                                v-for="lay in pdfLayouts"
+                                :key="lay.id"
+                                type="button"
+                                @click="pdfLayout = lay.id"
+                                class="rounded-xl border px-3 py-2 text-left transition-all"
+                                :class="
+                                    pdfLayout === lay.id
+                                        ? 'border-emerald-700 bg-white ring-2 ring-emerald-600/20'
+                                        : 'border-stone-200/80 bg-white/70 hover:border-stone-300'
+                                "
+                            >
+                                <div class="text-[11px] font-extrabold text-stone-900">{{ lay.label }}</div>
+                                <div class="mt-0.5 text-[10px] leading-snug text-stone-500">{{ lay.desc }}</div>
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            :disabled="exportingPdf"
+                            @click="downloadStandPdf"
+                            class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
+                            :class="
+                                business.is_unlocked
+                                    ? 'bg-[#061912] hover:bg-emerald-950'
+                                    : 'bg-amber-600 hover:bg-amber-700'
+                            "
+                        >
+                            <Lock v-if="!business.is_unlocked" class="h-4 w-4" />
+                            <FileDown v-else class="h-4 w-4 text-emerald-300" />
+                            <span>
+                                {{
+                                    !business.is_unlocked
+                                        ? 'Aktifkan Paket untuk Unduh PDF Siap Print'
+                                        : exportingPdf
+                                          ? 'Menyusun PDF Siap Cetak...'
+                                          : 'Unduh PDF Siap Print (A4 / A5)'
+                                }}
+                            </span>
+                        </button>
+                    </div>
+
+                    <!-- Other Action Buttons: Full Stand Poster PNG + Print -->
+                    <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <button
                             type="button"
                             :disabled="exportingStand"
                             @click="downloadStandPng"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
+                            class="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
                             :class="
                                 business.is_unlocked
                                     ? 'bg-emerald-700 hover:bg-emerald-800'
@@ -1079,10 +1557,10 @@ const printStand = () => {
                             <span>
                                 {{
                                     !business.is_unlocked
-                                        ? 'Aktifkan untuk Unduh Stand HD'
+                                        ? 'Aktifkan untuk Unduh PNG HD'
                                         : exportingStand
                                           ? 'Merender Poster HD...'
-                                          : 'Unduh Kartu Stand (PNG HD)'
+                                          : 'Unduh Poster (PNG HD)'
                                 }}
                             </span>
                         </button>
@@ -1090,11 +1568,11 @@ const printStand = () => {
                         <button
                             type="button"
                             @click="printStand"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-900 bg-stone-900 px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-stone-800"
+                            class="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-900 shadow-2xs transition-colors hover:bg-stone-50"
                         >
-                            <Lock v-if="!business.is_unlocked" class="h-4 w-4 text-amber-300" />
-                            <Printer v-else class="h-4 w-4" />
-                            {{ business.is_unlocked ? 'Cetak Stand Meja (Print)' : 'Aktifkan untuk Cetak Stand' }}
+                            <Lock v-if="!business.is_unlocked" class="h-4 w-4 text-amber-600" />
+                            <Printer v-else class="h-4 w-4 text-stone-700" />
+                            {{ business.is_unlocked ? 'Cetak Langsung (Browser Print)' : 'Aktifkan untuk Cetak Stand' }}
                         </button>
                     </div>
 

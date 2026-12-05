@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'email', 'password', 'role', 'phone', 'claim_token', 'claim_token_expires_at'])]
+#[Fillable(['name', 'email', 'password', 'role', 'phone', 'claim_token', 'claim_token_expires_at', 'digital_qr_quota', 'digital_qr_quota_total'])]
 #[Hidden(['password', 'remember_token', 'claim_token'])]
 class User extends Authenticatable
 {
@@ -38,6 +38,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'claim_token_expires_at' => 'datetime',
             'password' => 'hashed',
+            'digital_qr_quota' => 'integer',
+            'digital_qr_quota_total' => 'integer',
         ];
     }
 
@@ -49,6 +51,31 @@ class User extends Authenticatable
     public function isStaff(): bool
     {
         return in_array($this->role, [self::ROLE_ADMIN, self::ROLE_SALES], true);
+    }
+
+    public function hasDigitalQuota(): bool
+    {
+        return (int) $this->digital_qr_quota > 0;
+    }
+
+    public function consumeDigitalQuota(int $units = 1): bool
+    {
+        if ($units <= 0) {
+            return true;
+        }
+
+        $updated = static::query()
+            ->whereKey($this->id)
+            ->where('digital_qr_quota', '>=', $units)
+            ->decrement('digital_qr_quota', $units);
+
+        if ($updated > 0) {
+            $this->refresh();
+
+            return true;
+        }
+
+        return false;
     }
 
     public function issueClaimToken(int $validDays = 30): string

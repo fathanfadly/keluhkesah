@@ -1,13 +1,18 @@
 <script setup>
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BusinessForm from '@/Components/BusinessForm.vue';
-import { ArrowLeft } from 'lucide-vue-next';
+import { ArrowLeft, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps({
     categories: { type: Array, required: true },
     brandColors: { type: Array, required: true },
+    hasPlacesApi: { type: Boolean, default: false },
 });
+
+const page = usePage();
+const remainingQuota = computed(() => Number(page.props.auth?.user?.digital_qr_quota || 0));
 
 const form = useForm({
     name: '',
@@ -46,14 +51,25 @@ const submit = () => {
                 Daftarkan Usaha Baru
             </h1>
             <p class="mt-1 text-sm text-stone-600">
-                Setelah disimpan, QR Code & stand meja review Google untuk usaha ini akan langsung dibuat otomatis.
+                Setelah disimpan, QR Code &amp; stand meja review Google untuk usaha ini akan langsung dibuat otomatis.
             </p>
+
+            <div
+                v-if="remainingQuota > 0"
+                class="mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900"
+            >
+                <Sparkles class="h-4 w-4 text-emerald-700" />
+                <span>
+                    Anda masih punya <strong>{{ remainingQuota }} sisa kuota Paket PDF</strong> — usaha ini akan langsung <strong>AKTIF GRATIS</strong> memakai 1 kuota.
+                </span>
+            </div>
         </div>
 
         <BusinessForm
             :form="form"
             :categories="categories"
             :brand-colors="brandColors"
+            :has-places-api="hasPlacesApi"
             submit-label="Daftarkan & Generate QR Code"
             @submit="submit"
         />

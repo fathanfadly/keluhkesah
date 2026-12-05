@@ -10,6 +10,7 @@ use App\Http\Controllers\BusinessController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleBusinessOAuthController;
+use App\Http\Controllers\GooglePlaceLookupController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\PublicReviewController;
@@ -49,6 +50,9 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+    // Smart Google Maps URL / Business Name -> Place ID Resolver (Zero Place ID Finder!)
+    Route::post('/google-maps/resolve', [GooglePlaceLookupController::class, 'resolve'])->name('google-maps.resolve');
+
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/reviews', [ReviewInsightController::class, 'index'])->name('reviews.index');
@@ -74,10 +78,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/businesses/{business}/qr/download', [BusinessController::class, 'downloadQr'])->name('businesses.qr.download');
     Route::post('/businesses/{business}/background', [BusinessController::class, 'updateBackground'])->name('businesses.background.update');
 
-    // Web Self-Service Checkout & Activation
+    // Web Self-Service Checkout, Quota Activation, Status Sync & Invoice
     Route::post('/businesses/{business}/checkout', [CheckoutController::class, 'store'])->name('businesses.checkout');
+    Route::post('/businesses/{business}/activate-with-quota', [CheckoutController::class, 'activateWithQuota'])->name('businesses.activate-with-quota');
     Route::post('/orders/{order}/confirm-manual', [CheckoutController::class, 'confirmManual'])->name('orders.confirm-manual');
+    Route::post('/orders/{order}/check-status', [CheckoutController::class, 'checkStatus'])->name('orders.check-status');
     Route::post('/orders/{order}/simulate-paid', [CheckoutController::class, 'simulatePaid'])->name('orders.simulate-paid');
+    Route::get('/orders/{order}/invoice', [CheckoutController::class, 'invoice'])->name('orders.invoice');
 
     // Admin & Sales Operations Panel (Dashboard, Usaha Terinput, Penjualan, Stok QR)
     Route::prefix('admin')->name('admin.')->middleware('staff')->group(function () {
@@ -89,6 +96,7 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/orders/{order}/approve', [SalesDashboardController::class, 'approveOrder'])->name('orders.approve');
         Route::post('/orders/{order}/reject', [SalesDashboardController::class, 'rejectOrder'])->name('orders.reject');
+        Route::patch('/orders/{order}/fulfillment', [SalesDashboardController::class, 'updateFulfillment'])->name('orders.fulfillment');
         Route::post('/users/{user}/claim-link', [SalesDashboardController::class, 'regenerateClaimLink'])->name('users.claim-link');
 
         Route::get('/marketplace/create', [MarketplaceOrderController::class, 'create'])->name('marketplace.create');

@@ -269,10 +269,15 @@ class SalesChannelsFlowTest extends TestCase
         $publicBefore->assertStatus(200);
         $this->assertSame(0, $business->fresh()->scans_count);
 
-        // Customer creates order
+        // Customer creates order for Acrylic + NFC stand
         $this->actingAs($customer)
             ->post(route('businesses.checkout', $business), [
-                'plan_code' => 'acrylic_stand',
+                'plan_code' => 'acrylic_nfc',
+                'shipping_name' => 'Budi Laundry',
+                'shipping_phone' => '081234567890',
+                'shipping_address' => 'Jl. Sudirman No. 45, RT 02/RW 05',
+                'shipping_city' => 'Jakarta Selatan',
+                'shipping_postal_code' => '12190',
             ])
             ->assertRedirect(route('businesses.qr', $business));
 

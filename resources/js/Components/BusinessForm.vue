@@ -15,6 +15,10 @@ import {
     Check,
     ExternalLink,
     ChevronDown,
+    Search,
+    Loader2,
+    CheckCircle2,
+    AlertCircle,
 } from 'lucide-vue-next';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
 
@@ -24,6 +28,7 @@ const props = defineProps({
     brandColors: { type: Array, required: true },
     isEdit: { type: Boolean, default: false },
     existingBackgroundUrl: { type: String, default: null },
+    hasPlacesApi: { type: Boolean, default: false },
     submitLabel: { type: String, default: 'Simpan & Buat QR Code' },
     cancelHref: { type: String, default: '/businesses' },
 });
@@ -31,10 +36,17 @@ const props = defineProps({
 const emit = defineEmits(['submit']);
 
 const googleInputMode = ref(
-    props.form.google_review_url && !props.form.google_place_id ? 'url' : 'place_id',
+    props.form.google_review_url && !props.form.google_place_id ? 'url' : 'smart',
 );
 const showGoogleGuide = ref(false);
 const localBackgroundPreview = ref(null);
+
+// Smart Google Maps URL / Name Resolver state
+const smartQuery = ref(props.form.google_place_id || props.form.google_review_url || '');
+const resolvingGoogle = ref(false);
+const resolveError = ref('');
+const resolveNotice = ref('');
+const placeSuggestions = ref([]);
 
 const previewBackground = computed(() => {
     if (localBackgroundPreview.value) return localBackgroundPreview.value;
@@ -42,14 +54,18 @@ const previewBackground = computed(() => {
     return props.existingBackgroundUrl;
 });
 
+const googleMapsSearchHref = computed(() => {
+    const q = (smartQuery.value && !smartQuery.value.startsWith('http') ? smartQuery.value : props.form.name || '').trim();
+    return q
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
+        : 'https://www.google.com/maps';
+});
+
 const resolvedGooglePreview = computed(() => {
-    if (googleInputMode.value === 'place_id') {
-        if (props.form.google_place_id?.trim()) {
-            return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
-                props.form.google_place_id.trim(),
-            )}`;
-        }
-        return null;
+    if (props.form.google_place_id?.trim()) {
+        return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
+            props.form.google_place_id.trim(),
+        )}`;
     }
 
     if (props.form.google_review_url?.trim()) {
@@ -63,11 +79,98 @@ const isPlainMapsUrl = computed(() => {
     const url = (props.form.google_review_url || '').toLowerCase();
     return (
         googleInputMode.value === 'url' &&
+        !props.form.google_place_id &&
         url.includes('google.com/maps') &&
         !url.includes('writereview') &&
         !url.includes('/review')
     );
 });
+
+const getCsrfToken = () => {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta?.content) return meta.content;
+    const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+};
+
+const resolveGoogleInput = async (overrideInput = null) => {
+    const input = (overrideInput ?? smartQuery.value ?? '').trim();
+    if (!input || resolvingGoogle.value) return;
+
+    resolvingGoogle.value = true;
+    resolveError.value = '';
+    resolveNotice.value = '';
+    placeSuggestions.value = [];
+
+    try {
+        const res = await fetch('/google-maps/resolve', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': getCsrfToken(),
+                'X-XSRF-TOKEN': getCsrfToken(),
+            },
+            body: JSON.stringify({ input }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+            resolveError.value = data.message || 'Gagal mendeteksi Place ID dari link tersebut.';
+            return;
+        }
+
+        if (data.mode === 'suggestions' && Array.isArray(data.suggestions)) {
+            placeSuggestions.value = data.suggestions;
+            resolveNotice.value = 'Pilih usaha Anda dari daftar Google Maps di bawah:';
+            return;
+        }
+
+        applyResolvedPlace(data);
+    } catch {
+        resolveError.value = 'Koneksi terputus saat mendeteksi link Google Maps. Silakan coba lagi.';
+    } finally {
+        resolvingGoogle.value = false;
+    }
+};
+
+const applyResolvedPlace = (place) => {
+    placeSuggestions.value = [];
+    resolveError.value = '';
+
+    if (place.place_id) {
+        props.form.google_place_id = place.place_id;
+        props.form.google_review_url = '';
+        resolveNotice.value = `Berhasil! Google Place ID (${place.place_id}) otomatis terdeteksi.`;
+    } else if (place.review_url) {
+        props.form.google_place_id = '';
+        props.form.google_review_url = place.review_url;
+        resolveNotice.value = 'Berhasil! Link langsung Google Review terhubung.';
+    }
+
+    if (place.business_name && !props.form.name?.trim()) {
+        props.form.name = place.business_name;
+    }
+    if (place.name && !props.form.name?.trim()) {
+        props.form.name = place.name;
+    }
+    if (place.address && !props.form.address?.trim()) {
+        props.form.address = place.address;
+    }
+    if (place.phone && !props.form.phone?.trim()) {
+        props.form.phone = place.phone;
+    }
+};
+
+const onSmartPaste = (event) => {
+    const pasted = event.clipboardData?.getData('text')?.trim();
+    if (!pasted) return;
+    if (/^(https?:\/\/|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|ChIJ)/i.test(pasted)) {
+        smartQuery.value = pasted;
+        setTimeout(() => resolveGoogleInput(pasted), 60);
+    }
+};
 
 const onBackgroundChange = (event) => {
     const file = event.target.files?.[0];
@@ -94,7 +197,7 @@ const switchGoogleMode = (mode) => {
 const handleSubmit = () => {
     if (googleInputMode.value === 'place_id') {
         props.form.google_review_url = '';
-    } else {
+    } else if (googleInputMode.value === 'url') {
         props.form.google_place_id = '';
     }
     emit('submit');
@@ -278,7 +381,9 @@ const handleSubmit = () => {
                         </div>
                         <div>
                             <h2 class="text-base font-bold text-stone-900">Koneksi Google Business Review</h2>
-                            <p class="text-xs text-stone-500">Hubungkan dengan Google Place ID atau Link Review langsung dari Google Maps.</p>
+                            <p class="text-xs text-stone-500">
+                                Cukup tempel link Google Maps biasa — sistem otomatis mendeteksi Place ID tanpa ribet.
+                            </p>
                         </div>
                     </div>
 
@@ -288,34 +393,43 @@ const handleSubmit = () => {
                         class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                     >
                         <HelpCircle class="h-3.5 w-3.5" />
-                        {{ showGoogleGuide ? 'Tutup Panduan' : 'Cara Cari Link / Place ID?' }}
+                        {{ showGoogleGuide ? 'Tutup Panduan' : 'Cara Ambil Link (10 Detik)' }}
                     </button>
                 </div>
 
-                <!-- Collapsible Guide -->
+                <!-- Collapsible 10-Second Guide (NO Place ID Finder needed!) -->
                 <div
                     v-if="showGoogleGuide"
                     class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950"
                 >
-                    <p class="mb-2 font-bold">2 Cara Cepat Menghubungkan ke Google Review:</p>
+                    <p class="mb-2 font-bold">3 Langkah Super Cepat (Tidak Perlu Google Place ID Finder):</p>
                     <ol class="list-decimal space-y-1.5 pl-4">
                         <li>
-                            <strong>Via Google Business Profile (Paling Mudah):</strong> Buka profil usaha Anda di Google Search/Maps → klik <em>"Minta Ulasan" (Ask for reviews)</em> → salin link seperti <code class="rounded bg-white px-1.5 py-0.5 font-mono break-all">https://g.page/r/XXXX/review</code> lalu tempel pada tab <strong>Link Langsung</strong>.
+                            Buka <strong>Google Maps</strong> di HP/Laptop → cari &amp; klik nama usaha Anda.
                         </li>
                         <li>
-                            <strong>Via Google Place ID:</strong> Cari nama usaha Anda di
-                            <a
-                                href="https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="font-semibold underline"
-                            >Google Place ID Finder</a>, salin kode Place ID (diawali <code class="rounded bg-white px-1.5 py-0.5 font-mono">ChIJ...</code>), dan Keluh Kesah otomatis membuat link popup review resmi Google!
+                            Tekan tombol <strong>Bagikan (Share)</strong> → pilih <strong>Salin Link</strong> (contoh: <code class="rounded bg-white px-1.5 py-0.5 font-mono">https://maps.app.goo.gl/...</code>).
+                        </li>
+                        <li>
+                            <strong>Tempel (Paste)</strong> link tersebut di kotak bawah ini — Keluh Kesah otomatis mengubahnya menjadi <strong>Google Place ID (<code class="font-mono">ChIJ...</code>)</strong> &amp; popup Tulis Ulasan bintang 5!
                         </li>
                     </ol>
                 </div>
 
                 <!-- Mode Switcher -->
-                <div class="mb-4 grid w-full grid-cols-2 rounded-xl bg-stone-100 p-1 sm:inline-flex sm:w-auto">
+                <div class="mb-4 grid w-full grid-cols-3 rounded-xl bg-stone-100 p-1 sm:inline-flex sm:w-auto">
+                    <button
+                        type="button"
+                        @click="switchGoogleMode('smart')"
+                        class="rounded-lg px-3 py-2 text-center text-xs font-semibold transition-all sm:px-3.5 sm:py-1.5"
+                        :class="
+                            googleInputMode === 'smart'
+                                ? 'bg-white text-stone-900 shadow-xs'
+                                : 'text-stone-600 hover:text-stone-900'
+                        "
+                    >
+                        Deteksi Link Maps
+                    </button>
                     <button
                         type="button"
                         @click="switchGoogleMode('place_id')"
@@ -326,7 +440,7 @@ const handleSubmit = () => {
                                 : 'text-stone-600 hover:text-stone-900'
                         "
                     >
-                        Pakai Google Place ID
+                        Place ID Manual
                     </button>
                     <button
                         type="button"
@@ -338,11 +452,128 @@ const handleSubmit = () => {
                                 : 'text-stone-600 hover:text-stone-900'
                         "
                     >
-                        Tempel Link Review
+                        Link g.page
                     </button>
                 </div>
 
                 <div class="space-y-4">
+                    <!-- Tab 1: Smart Google Maps Link Auto-Detector -->
+                    <div v-show="googleInputMode === 'smart'" class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="block text-sm font-semibold text-stone-800">
+                                {{ hasPlacesApi ? 'Cari Nama Usaha atau Tempel Link Google Maps' : 'Tempel Link "Bagikan" dari Google Maps' }}
+                            </label>
+                            <a
+                                :href="googleMapsSearchHref"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 transition-colors hover:bg-emerald-50"
+                            >
+                                <MapPin class="h-3 w-3" />
+                                Buka Google Maps{{ form.name ? ` ("${form.name.slice(0, 18)}")` : '' }}
+                                <ExternalLink class="h-3 w-3" />
+                            </a>
+                        </div>
+
+                        <div class="flex flex-col gap-2 sm:flex-row">
+                            <div class="relative flex-1">
+                                <Search class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                                <input
+                                    v-model="smartQuery"
+                                    type="text"
+                                    :placeholder="
+                                        hasPlacesApi
+                                            ? 'Ketik nama usaha atau tempel https://maps.app.goo.gl/...'
+                                            : 'Tempel link https://maps.app.goo.gl/... atau google.com/maps/place/...'
+                                    "
+                                    @paste="onSmartPaste"
+                                    @keydown.enter.prevent="resolveGoogleInput()"
+                                    class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pr-3.5 pl-10 text-sm text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                :disabled="resolvingGoogle || !smartQuery.trim()"
+                                @click="resolveGoogleInput()"
+                                class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-800 disabled:opacity-50"
+                            >
+                                <Loader2 v-if="resolvingGoogle" class="h-4 w-4 animate-spin" />
+                                <Sparkles v-else class="h-4 w-4" />
+                                {{ resolvingGoogle ? 'Mendeteksi...' : 'Deteksi Otomatis' }}
+                            </button>
+                        </div>
+
+                        <p class="text-xs text-stone-500">
+                            Cukup <strong>Paste</strong> link share dari aplikasi Google Maps — otomatis jadi Place ID resmi (<code class="font-mono text-stone-700">ChIJ...</code>) &amp; langsung membuka popup bintang 5!
+                        </p>
+
+                        <!-- Feedback: Error -->
+                        <div
+                            v-if="resolveError"
+                            class="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+                        >
+                            <AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                            <span>{{ resolveError }}</span>
+                        </div>
+
+                        <!-- Feedback: Success -->
+                        <div
+                            v-if="resolveNotice"
+                            class="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900"
+                        >
+                            <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                            <span>{{ resolveNotice }}</span>
+                        </div>
+
+                        <!-- Google Places Suggestions Dropdown (when API key is active) -->
+                        <div
+                            v-if="placeSuggestions.length > 0"
+                            class="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xs"
+                        >
+                            <button
+                                v-for="item in placeSuggestions"
+                                :key="item.place_id"
+                                type="button"
+                                @click="applyResolvedPlace(item)"
+                                class="flex w-full items-start justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-emerald-50/60"
+                            >
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-stone-900">{{ item.name }}</div>
+                                    <div class="mt-0.5 truncate text-[11px] text-stone-500">{{ item.address }}</div>
+                                </div>
+                                <span class="shrink-0 rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-900">
+                                    Pilih
+                                </span>
+                            </button>
+                        </div>
+
+                        <!-- Detected Place ID Pill -->
+                        <div
+                            v-if="form.google_place_id"
+                            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2"
+                        >
+                            <div class="flex items-center gap-2 text-xs">
+                                <CheckCircle2 class="h-4 w-4 text-emerald-700" />
+                                <span class="font-semibold text-stone-700">Place ID Terpasang:</span>
+                                <code class="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-900">
+                                    {{ form.google_place_id }}
+                                </code>
+                            </div>
+                            <button
+                                type="button"
+                                @click="form.google_place_id = ''; smartQuery = ''; resolveNotice = ''"
+                                class="text-[11px] font-semibold text-stone-500 hover:text-rose-600"
+                            >
+                                Ganti
+                            </button>
+                        </div>
+
+                        <p v-if="form.errors.google_place_id" class="text-xs font-medium text-rose-600">
+                            {{ form.errors.google_place_id }}
+                        </p>
+                    </div>
+
+                    <!-- Tab 2: Manual Google Place ID -->
                     <div v-show="googleInputMode === 'place_id'">
                         <label class="mb-1.5 block text-sm font-semibold text-stone-800">
                             Google Place ID
@@ -361,9 +592,10 @@ const handleSubmit = () => {
                         </p>
                     </div>
 
+                    <!-- Tab 3: Direct g.page Review URL -->
                     <div v-show="googleInputMode === 'url'">
                         <label class="mb-1.5 block text-sm font-semibold text-stone-800">
-                            Link Google Review Langsung
+                            Link Google Review Langsung (g.page)
                         </label>
                         <div class="relative">
                             <Link2 class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
@@ -378,7 +610,7 @@ const handleSubmit = () => {
                             v-if="isPlainMapsUrl"
                             class="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
                         >
-                            Link Google Maps biasa hanya membuka halaman peta. Supaya popup <strong>Tulis Ulasan</strong> langsung terbuka, gunakan tab <strong>Pakai Google Place ID</strong> (<code class="font-mono">ChIJ...</code>) atau link <code class="font-mono">g.page/r/.../review</code>.
+                            Link Google Maps biasa? Pindahkan ke tab <strong>Deteksi Link Maps</strong> di atas agar otomatis diubah ke popup Tulis Ulasan bintang 5!
                         </p>
                         <p v-if="form.errors.google_review_url" class="mt-1 text-xs font-medium text-rose-600">
                             {{ form.errors.google_review_url }}
@@ -404,7 +636,7 @@ const handleSubmit = () => {
                             rel="noopener noreferrer"
                             class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                         >
-                            Tes Link
+                            Tes Popup
                             <ExternalLink class="h-3 w-3" />
                         </a>
                     </div>

@@ -29,6 +29,7 @@ class HomeController extends Controller
                 'brand_color' => $demoBusiness->brand_color,
             ] : null,
             'demoQrSvg' => $qrCodeService->generateSvg($demoUrl, 220, '#111827'),
+            'salesPlans' => array_values(config('sales.plans', [])),
         ]);
     }
 }

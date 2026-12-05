@@ -9,6 +9,7 @@ const props = defineProps({
     business: { type: Object, required: true },
     categories: { type: Array, required: true },
     brandColors: { type: Array, required: true },
+    hasPlacesApi: { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -66,6 +67,7 @@ const submit = () => {
             :form="form"
             :categories="categories"
             :brand-colors="brandColors"
+            :has-places-api="hasPlacesApi"
             :is-edit="true"
             :existing-background-url="business.background_url"
             :cancel-href="cancelHref"

@@ -507,3 +507,187 @@ export async function renderStandCardToPng({
 
     return canvas.toDataURL('image/png');
 }
+
+/**
+ * Wrap a single JPEG byte array into a valid, standards-compliant PDF-1.4 Blob
+ * with exact physical page dimensions in PDF points (72 pt = 1 inch).
+ */
+function buildSinglePagePdfBlob(jpegBytes, imgWidthPx, imgHeightPx, pageWidthPt, pageHeightPt) {
+    const encoder = new TextEncoder();
+    const chunks = [];
+    const offsets = [0];
+    let byteLength = 0;
+
+    const pushStr = (str) => {
+        const bytes = encoder.encode(str);
+        chunks.push(bytes);
+        byteLength += bytes.length;
+    };
+
+    const pushBytes = (bytes) => {
+        chunks.push(bytes);
+        byteLength += bytes.length;
+    };
+
+    const startObj = (id) => {
+        offsets[id] = byteLength;
+        pushStr(`${id} 0 obj\n`);
+    };
+
+    const pw = pageWidthPt.toFixed(2);
+    const ph = pageHeightPt.toFixed(2);
+    const contentStream = `q\n${pw} 0 0 ${ph} 0 0 cm\n/Im0 Do\nQ\n`;
+
+    pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+    startObj(1);
+    pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    startObj(2);
+    pushStr('<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+    startObj(3);
+    pushStr(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
+    );
+
+    startObj(4);
+    pushStr(
+        `<< /Type /XObject /Subtype /Image /Width ${imgWidthPx} /Height ${imgHeightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`,
+    );
+    pushBytes(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    startObj(5);
+    pushStr(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+    const xrefOffset = byteLength;
+    pushStr('xref\n0 6\n0000000000 65535 f \n');
+    for (let i = 1; i <= 5; i++) {
+        pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+    }
+
+    pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+    return new Blob(chunks, { type: 'application/pdf' });
+}
+
+function dataUrlToUint8Array(dataUrl) {
+    const base64 = dataUrl.split(',')[1];
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+/**
+ * Render a print-ready PDF Blob for Paket PDF Siap Print.
+ * Supported layouts:
+ * - 'a5_single': 1x Stand A5 (148 x 210 mm)
+ * - 'a4_2up':    2x Stand A6 in 1 A4 Landscape sheet (297 x 210 mm) with cut guide
+ * - 'a4_4up':    4x Sticker Cards in 1 A4 Portrait sheet (210 x 297 mm) with cut guides
+ */
+export async function renderStandCardToPdf(options, layout = 'a4_2up') {
+    const cardPngUrl = await renderStandCardToPng(options);
+    const cardImg = await loadImage(cardPngUrl);
+
+    const MM_TO_PT = 72 / 25.4;
+    const sheetCanvas = document.createElement('canvas');
+    const ctx = sheetCanvas.getContext('2d');
+
+    let pageWidthMm;
+    let pageHeightMm;
+
+    if (layout === 'a5_single') {
+        pageWidthMm = 148;
+        pageHeightMm = 210;
+        sheetCanvas.width = 1748;
+        sheetCanvas.height = 2480;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+
+        const pad = 70;
+        const availW = sheetCanvas.width - pad * 2;
+        const availH = sheetCanvas.height - pad * 2;
+        const scale = Math.min(availW / WIDTH, availH / HEIGHT);
+        const drawW = WIDTH * scale;
+        const drawH = HEIGHT * scale;
+        const x = (sheetCanvas.width - drawW) / 2;
+        const y = (sheetCanvas.height - drawH) / 2;
+
+        ctx.drawImage(cardImg, x, y, drawW, drawH);
+        ctx.strokeStyle = '#D6D3D1';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, drawW, drawH);
+    } else if (layout === 'a4_4up') {
+        pageWidthMm = 210;
+        pageHeightMm = 297;
+        sheetCanvas.width = 2480;
+        sheetCanvas.height = 3508;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+
+        const margin = 90;
+        const gap = 70;
+        const cellW = (sheetCanvas.width - margin * 2 - gap) / 2;
+        const cellH = (sheetCanvas.height - margin * 2 - gap) / 2;
+        const scale = Math.min(cellW / WIDTH, cellH / HEIGHT);
+        const drawW = WIDTH * scale;
+        const drawH = HEIGHT * scale;
+
+        for (let row = 0; row < 2; row++) {
+            for (let col = 0; col < 2; col++) {
+                const cx = margin + col * (cellW + gap) + (cellW - drawW) / 2;
+                const cy = margin + row * (cellH + gap) + (cellH - drawH) / 2;
+                ctx.drawImage(cardImg, cx, cy, drawW, drawH);
+                ctx.save();
+                ctx.strokeStyle = '#D6D3D1';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([14, 10]);
+                ctx.strokeRect(cx - 2, cy - 2, drawW + 4, drawH + 4);
+                ctx.restore();
+            }
+        }
+    } else {
+        // Default 'a4_2up': 2x A6 Stand side-by-side on A4 Landscape
+        pageWidthMm = 297;
+        pageHeightMm = 210;
+        sheetCanvas.width = 3508;
+        sheetCanvas.height = 2480;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+
+        const margin = 100;
+        const gap = 110;
+        const cellW = (sheetCanvas.width - margin * 2 - gap) / 2;
+        const cellH = sheetCanvas.height - margin * 2;
+        const scale = Math.min(cellW / WIDTH, cellH / HEIGHT);
+        const drawW = WIDTH * scale;
+        const drawH = HEIGHT * scale;
+
+        for (let col = 0; col < 2; col++) {
+            const cx = margin + col * (cellW + gap) + (cellW - drawW) / 2;
+            const cy = margin + (cellH - drawH) / 2;
+            ctx.drawImage(cardImg, cx, cy, drawW, drawH);
+            ctx.save();
+            ctx.strokeStyle = '#D6D3D1';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([14, 10]);
+            ctx.strokeRect(cx - 2, cy - 2, drawW + 4, drawH + 4);
+            ctx.restore();
+        }
+    }
+
+    const jpegUrl = sheetCanvas.toDataURL('image/jpeg', 0.94);
+    const jpegBytes = dataUrlToUint8Array(jpegUrl);
+
+    return buildSinglePagePdfBlob(
+        jpegBytes,
+        sheetCanvas.width,
+        sheetCanvas.height,
+        pageWidthMm * MM_TO_PT,
+        pageHeightMm * MM_TO_PT,
+    );
+}

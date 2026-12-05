@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreBusinessRequest;
 use App\Http\Requests\UpdateBusinessRequest;
 use App\Models\Business;
+use App\Models\Order;
+use App\Services\PaymentService;
 use App\Services\QrCodeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -80,6 +83,7 @@ class BusinessController extends Controller
         return Inertia::render('Businesses/Create', [
             'categories' => Business::CATEGORIES,
             'brandColors' => Business::BRAND_COLORS,
+            'hasPlacesApi' => filled(config('services.google_places.api_key')),
         ]);
     }
 
@@ -97,31 +101,46 @@ class BusinessController extends Controller
             $backgroundPath = $request->file('background')->store('business-backgrounds', 'public');
         }
 
-        $requiresPayment = (bool) config('sales.web_paywall_enabled', true)
-            && ! $request->user()->isStaff();
+        $user = $request->user();
+        $paywallActive = (bool) config('sales.web_paywall_enabled', true) && ! $user->isStaff();
+        $usedQuota = false;
 
-        $business = $request->user()->businesses()->create([
-            'name' => $data['name'],
-            'slug' => Business::generateUniqueSlug($data['name']),
-            'category' => $data['category'],
-            'address' => $data['address'] ?? null,
-            'phone' => $data['phone'] ?? null,
-            'google_place_id' => ! empty($data['google_place_id']) ? trim($data['google_place_id']) : null,
-            'google_review_url' => ! empty($data['google_review_url']) ? trim($data['google_review_url']) : null,
-            'welcome_message' => $data['welcome_message'] ?? 'Terima kasih telah berkunjung! Bagikan pengalaman Anda di Google Review.',
-            'brand_color' => $data['brand_color'],
-            'logo_path' => $logoPath,
-            'background_path' => $backgroundPath,
-            'redirect_mode' => $data['redirect_mode'],
-            'is_active' => $requiresPayment ? false : ($data['is_active'] ?? true),
-            'acquisition_channel' => Business::CHANNEL_WEB_SELF_SERVICE,
-            'payment_status' => $requiresPayment ? Business::PAYMENT_UNPAID : Business::PAYMENT_PAID,
-            'paid_at' => $requiresPayment ? null : now(),
-        ]);
+        $business = DB::transaction(function () use ($user, $data, $logoPath, $backgroundPath, $paywallActive, &$usedQuota): Business {
+            $requiresPayment = $paywallActive;
 
-        $flashMessage = $requiresPayment
-            ? 'Pratinjau Stand QR usaha Anda sudah siap! Selesaikan pembayaran aktivasi untuk membuka kunci unduhan HD & mengaktifkan scan pelanggan.'
-            : 'Usaha berhasil didaftarkan! QR Code review Google Anda otomatis dibuat dan siap dicetak.';
+            if ($requiresPayment && $user->consumeDigitalQuota(1)) {
+                $requiresPayment = false;
+                $usedQuota = true;
+            }
+
+            return $user->businesses()->create([
+                'name' => $data['name'],
+                'slug' => Business::generateUniqueSlug($data['name']),
+                'category' => $data['category'],
+                'address' => $data['address'] ?? null,
+                'phone' => $data['phone'] ?? null,
+                'google_place_id' => ! empty($data['google_place_id']) ? trim($data['google_place_id']) : null,
+                'google_review_url' => ! empty($data['google_review_url']) ? trim($data['google_review_url']) : null,
+                'welcome_message' => $data['welcome_message'] ?? 'Terima kasih telah berkunjung! Bagikan pengalaman Anda di Google Review.',
+                'brand_color' => $data['brand_color'],
+                'logo_path' => $logoPath,
+                'background_path' => $backgroundPath,
+                'redirect_mode' => $data['redirect_mode'],
+                'is_active' => $requiresPayment ? false : ($data['is_active'] ?? true),
+                'acquisition_channel' => Business::CHANNEL_WEB_SELF_SERVICE,
+                'payment_status' => $requiresPayment ? Business::PAYMENT_UNPAID : Business::PAYMENT_PAID,
+                'paid_at' => $requiresPayment ? null : now(),
+            ]);
+        });
+
+        if ($usedQuota) {
+            $remaining = (int) $user->fresh()->digital_qr_quota;
+            $flashMessage = "Usaha berhasil dibuat & langsung AKTIF menggunakan kuota Paket PDF Anda! (Sisa kuota: {$remaining} barcode usaha).";
+        } elseif ($paywallActive) {
+            $flashMessage = 'Pratinjau Stand QR usaha Anda sudah siap! Pilih Paket PDF (Rp 20rb / 5 usaha) atau Paket Stand Akrilik + NFC (Rp 45rb) untuk mengaktifkan.';
+        } else {
+            $flashMessage = 'Usaha berhasil didaftarkan! QR Code review Google Anda otomatis dibuat dan siap dicetak.';
+        }
 
         return redirect()
             ->route('businesses.qr', $business)
@@ -140,6 +159,7 @@ class BusinessController extends Controller
             'business' => $business,
             'categories' => Business::CATEGORIES,
             'brandColors' => Business::BRAND_COLORS,
+            'hasPlacesApi' => filled(config('services.google_places.api_key')),
         ]);
     }
 
@@ -254,15 +274,41 @@ class BusinessController extends Controller
             ->with('success', 'Usaha dan data QR Code berhasil dihapus.');
     }
 
-    public function qr(Request $request, Business $business, QrCodeService $qrCodeService): Response|RedirectResponse
-    {
+    public function qr(
+        Request $request,
+        Business $business,
+        QrCodeService $qrCodeService,
+        PaymentService $paymentService,
+    ): Response|RedirectResponse {
         Gate::authorize('view', $business);
 
         if ($request->user()->isStaff() && ! $request->routeIs('admin.businesses.qr')) {
             return redirect()->route('admin.businesses.qr', $business);
         }
 
-        $business->load(['activeQrCard', 'latestOrder']);
+        // Actively sync Midtrans transaction status when user returns from payment gateway
+        if ($request->query('payment') === 'return' && filled(config('sales.payment.midtrans.server_key'))) {
+            $returnOrderNumber = trim((string) $request->query('order', ''));
+            $pendingOrder = $returnOrderNumber !== ''
+                ? $business->orders()->where('order_number', $returnOrderNumber)->first()
+                : $business->orders()->where('status', Order::STATUS_PENDING)->latest()->first();
+
+            if ($pendingOrder && $pendingOrder->status !== Order::STATUS_PAID) {
+                $paid = $paymentService->syncMidtransTransactionStatus($pendingOrder);
+                if ($paid) {
+                    return redirect()
+                        ->route('businesses.qr', $business)
+                        ->with(
+                            'success',
+                            $pendingOrder->fresh()->isPhysicalNfc()
+                                ? "Pembayaran {$pendingOrder->order_number} LUNAS! QR & PDF digital langsung aktif, dan Stand Akrilik + NFC Anda masuk antrean cetak & pengiriman."
+                                : "Pembayaran {$pendingOrder->order_number} LUNAS! File PDF siap print terbuka & kuota barcode usaha Anda sudah ditambahkan."
+                        );
+                }
+            }
+        }
+
+        $business->load(['activeQrCard', 'latestOrder.qrCard']);
         $business->loadCount('reviewFeedbacks');
         $business->loadAvg('reviewFeedbacks', 'rating');
 
@@ -285,6 +331,49 @@ class BusinessController extends Controller
 
         $isUnlocked = $business->isUnlocked() || (bool) $request->user()?->isStaff();
         $latestOrder = $business->latestOrder;
+
+        $physicalOrder = $business->orders()
+            ->with('qrCard')
+            ->where(function ($q) {
+                $q->where('fulfillment_type', Order::FULFILLMENT_TYPE_PHYSICAL_NFC)
+                    ->orWhereIn('plan_code', ['acrylic_nfc', 'acrylic_stand']);
+            })
+            ->whereIn('status', [Order::STATUS_PAID, Order::STATUS_WAITING_VERIFICATION, Order::STATUS_PENDING])
+            ->latest()
+            ->first();
+
+        $serializeOrder = function (?Order $order) use ($effectiveScanUrl): ?array {
+            if (! $order) {
+                return null;
+            }
+
+            return [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'plan_code' => $order->plan_code,
+                'amount' => $order->amount,
+                'quota_granted' => (int) $order->quota_granted,
+                'status' => $order->status,
+                'payment_method' => $order->payment_method,
+                'payment_url' => $order->payment_url,
+                'payment_proof_note' => $order->payment_proof_note,
+                'fulfillment_type' => $order->fulfillment_type,
+                'fulfillment_status' => $order->fulfillment_status,
+                'is_physical_nfc' => $order->isPhysicalNfc(),
+                'shipping_name' => $order->shipping_name,
+                'shipping_phone' => $order->shipping_phone,
+                'shipping_address' => $order->shipping_address,
+                'shipping_city' => $order->shipping_city,
+                'shipping_postal_code' => $order->shipping_postal_code,
+                'shipping_notes' => $order->shipping_notes,
+                'shipping_courier' => $order->shipping_courier,
+                'shipping_tracking_number' => $order->shipping_tracking_number,
+                'nfc_url' => $order->qrCard?->scan_url ?: $effectiveScanUrl,
+                'paid_at_human' => $order->paid_at?->translatedFormat('d M Y, H:i').' WIB',
+                'shipped_at_human' => $order->shipped_at?->translatedFormat('d M Y, H:i').' WIB',
+                'created_at_human' => $order->created_at?->diffForHumans(),
+            ];
+        };
 
         return Inertia::render('Businesses/QrStand', [
             'business' => [
@@ -322,17 +411,8 @@ class BusinessController extends Controller
             'paymentDriver' => (string) config('sales.payment.driver', 'manual'),
             'manualPayment' => config('sales.payment.manual'),
             'canSimulateWebhook' => ! app()->isProduction(),
-            'latestOrder' => $latestOrder ? [
-                'id' => $latestOrder->id,
-                'order_number' => $latestOrder->order_number,
-                'plan_code' => $latestOrder->plan_code,
-                'amount' => $latestOrder->amount,
-                'status' => $latestOrder->status,
-                'payment_method' => $latestOrder->payment_method,
-                'payment_url' => $latestOrder->payment_url,
-                'payment_proof_note' => $latestOrder->payment_proof_note,
-                'created_at_human' => $latestOrder->created_at?->diffForHumans(),
-            ] : null,
+            'latestOrder' => $serializeOrder($latestOrder),
+            'physicalOrder' => $serializeOrder($physicalOrder),
         ]);
     }
 

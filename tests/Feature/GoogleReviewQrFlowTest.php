@@ -67,7 +67,7 @@ class GoogleReviewQrFlowTest extends TestCase
 
         // Customer creates checkout invoice & completes payment
         $this->post(route('businesses.checkout', $business), [
-            'plan_code' => 'digital_qr',
+            'plan_code' => 'digital_pdf',
         ])->assertRedirect(route('businesses.qr', $business));
 
         $order = $business->orders()->latest()->firstOrFail();

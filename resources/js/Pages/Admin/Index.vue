@@ -18,11 +18,16 @@ import {
     Search,
     Plus,
     ChevronDown,
+    Package,
+    Truck,
+    Wifi,
+    MapPin,
 } from 'lucide-vue-next';
 
 const props = defineProps({
     stats: { type: Object, required: true },
     pendingVerifications: { type: Array, default: () => [] },
+    physicalQueue: { type: Array, default: () => [] },
     orders: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({ channel: 'all', status: 'all', q: '' }) },
     handoffSummary: { type: Object, default: null },
@@ -32,6 +37,50 @@ const channel = ref(props.filters.channel || 'all');
 const status = ref(props.filters.status || 'all');
 const search = ref(props.filters.q || '');
 const copiedKey = ref('');
+const savingFulfillmentId = ref(null);
+
+const buildFulfillmentDrafts = (list) => {
+    const map = {};
+    for (const item of list || []) {
+        map[item.id] = {
+            fulfillment_status: item.fulfillment_status || 'pending_production',
+            shipping_courier: item.shipping_courier || '',
+            shipping_tracking_number: item.shipping_tracking_number || '',
+        };
+    }
+    return map;
+};
+
+const fulfillmentDrafts = ref(buildFulfillmentDrafts(props.physicalQueue));
+
+const getDraft = (item) => {
+    if (!fulfillmentDrafts.value[item.id]) {
+        fulfillmentDrafts.value[item.id] = {
+            fulfillment_status: item.fulfillment_status || 'pending_production',
+            shipping_courier: item.shipping_courier || '',
+            shipping_tracking_number: item.shipping_tracking_number || '',
+        };
+    }
+    return fulfillmentDrafts.value[item.id];
+};
+
+const saveFulfillment = (item) => {
+    const draft = getDraft(item);
+    savingFulfillmentId.value = item.id;
+    router.patch(`/admin/orders/${item.id}/fulfillment`, draft, {
+        preserveScroll: true,
+        onFinish: () => {
+            savingFulfillmentId.value = null;
+        },
+    });
+};
+
+const fulfillmentBadge = (st) => {
+    if (st === 'delivered') return { label: 'Diterima', cls: 'bg-emerald-100 text-emerald-800' };
+    if (st === 'shipped') return { label: 'Dikirim', cls: 'bg-sky-100 text-sky-800' };
+    if (st === 'printing_and_nfc') return { label: 'Cetak & Write NFC', cls: 'bg-indigo-100 text-indigo-800' };
+    return { label: 'Antre Cetak', cls: 'bg-amber-100 text-amber-800' };
+};
 
 const formatRupiah = (amount) =>
     new Intl.NumberFormat('id-ID', {
@@ -214,7 +263,7 @@ const channelLabel = (ch, platform) => {
                     {{ stats.web_count }} Usaha
                 </div>
                 <div class="mt-1 text-xs text-stone-500">
-                    {{ formatRupiah(stats.web_revenue) }} • {{ stats.waiting_verification_count }} antre verifikasi
+                    {{ formatRupiah(stats.web_revenue) }} • {{ stats.waiting_verification_count }} verifikasi • {{ stats.physical_queue_count || 0 }} antre akrilik
                 </div>
             </div>
         </div>
@@ -228,7 +277,7 @@ const channelLabel = (ch, platform) => {
                 Antrean Verifikasi Pembayaran Web ({{ pendingVerifications.length }})
             </h2>
             <p class="mt-0.5 text-xs text-stone-600">
-                Klik "Setujui & Aktifkan QR" setelah dana masuk untuk membuka kunci unduhan HD milik pelanggan.
+                Klik "Setujui & Aktifkan" setelah dana masuk untuk membuka kunci unduhan PDF (atau memasukkan pesanan Akrilik + NFC ke antrean produksi).
             </p>
 
             <div class="mt-4 space-y-2.5">
@@ -241,6 +290,18 @@ const channelLabel = (ch, platform) => {
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-mono text-xs font-extrabold text-stone-950">{{ pv.order_number }}</span>
                             <span class="font-mono text-xs font-bold text-emerald-700">{{ formatRupiah(pv.amount) }}</span>
+                            <span
+                                v-if="pv.is_physical_nfc"
+                                class="rounded-full bg-[#061912] px-2 py-0.5 text-[10px] font-bold text-[#EFE7D6]"
+                            >
+                                Akrilik + NFC{{ pv.shipping_city ? ` · ${pv.shipping_city}` : '' }}
+                            </span>
+                            <span
+                                v-else
+                                class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                            >
+                                Paket PDF 5 Usaha
+                            </span>
                             <span
                                 class="rounded-full px-2 py-0.5 text-[10px] font-bold"
                                 :class="
@@ -277,6 +338,173 @@ const channelLabel = (ch, platform) => {
                             <XCircle class="h-3.5 w-3.5 shrink-0" />
                             <span>Tolak</span>
                         </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Physical Acrylic + NFC Production & Shipping Queue -->
+        <section
+            v-if="physicalQueue.length > 0"
+            class="mb-7 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40 p-4 sm:p-5"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <Package class="h-4 w-4 text-emerald-800" />
+                        <h2 class="text-sm font-extrabold text-stone-950">
+                            Antrean Produksi & Kirim Stand Akrilik + NFC ({{ physicalQueue.length }})
+                        </h2>
+                    </div>
+                    <p class="mt-0.5 text-xs text-stone-600">
+                        Salin link NFC untuk ditulis ke chip (aplikasi NFC Tools), unduh desain cetak, lalu input kurir & nomor resi agar otomatis tampil di dashboard pelanggan.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-4 space-y-3">
+                <div
+                    v-for="item in physicalQueue"
+                    :key="`phys-${item.id}`"
+                    class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-2xs"
+                >
+                    <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <!-- Order & Shipping Address Info -->
+                        <div class="min-w-0 flex-1 space-y-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-mono text-xs font-extrabold text-stone-950">{{ item.order_number }}</span>
+                                <span class="font-mono text-xs font-bold text-emerald-700">{{ formatRupiah(item.amount) }}</span>
+                                <span
+                                    class="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                                    :class="fulfillmentBadge(item.fulfillment_status).cls"
+                                >
+                                    {{ fulfillmentBadge(item.fulfillment_status).label }}
+                                </span>
+                                <span
+                                    v-if="item.qr_code"
+                                    class="rounded bg-[#061912] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#EFE7D6]"
+                                >
+                                    {{ item.qr_code }}
+                                </span>
+                                <span v-if="item.paid_at" class="text-[11px] text-stone-400">
+                                    Lunas {{ item.paid_at }}
+                                </span>
+                            </div>
+
+                            <div class="text-xs font-extrabold text-stone-900">
+                                {{ item.business_name }}
+                                <span class="font-normal text-stone-500">· Pemesan: {{ item.customer_name }}</span>
+                            </div>
+
+                            <div class="rounded-xl bg-stone-50 p-3 text-xs text-stone-700">
+                                <div class="flex items-start gap-2">
+                                    <MapPin class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                                    <div class="min-w-0">
+                                        <span class="font-bold text-stone-900">{{ item.shipping_name }}</span>
+                                        <span v-if="item.shipping_phone" class="font-mono text-[11px] text-stone-600">
+                                            ({{ item.shipping_phone }})
+                                        </span>
+                                        <div class="mt-0.5 leading-relaxed">
+                                            {{ item.shipping_address || 'Alamat belum diisi' }}
+                                            <span v-if="item.shipping_city">, {{ item.shipping_city }}</span>
+                                            <span v-if="item.shipping_postal_code"> {{ item.shipping_postal_code }}</span>
+                                        </div>
+                                        <div v-if="item.shipping_notes" class="mt-1 text-[11px] italic text-stone-500">
+                                            Catatan: {{ item.shipping_notes }}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- NFC URL & Stand Print Quick Tools -->
+                            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                                <button
+                                    v-if="item.nfc_url"
+                                    type="button"
+                                    @click="copyText(`nfc-${item.id}`, item.nfc_url)"
+                                    class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100"
+                                >
+                                    <Check v-if="copiedKey === `nfc-${item.id}`" class="h-3.5 w-3.5 text-emerald-700" />
+                                    <Wifi v-else class="h-3.5 w-3.5 text-emerald-700" />
+                                    <span>{{ copiedKey === `nfc-${item.id}` ? 'Link NFC Tersalin!' : 'Salin Link Write NFC' }}</span>
+                                </button>
+
+                                <Link
+                                    v-if="item.business_id"
+                                    :href="`/admin/businesses/${item.business_id}/qr`"
+                                    class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-[11px] font-bold text-stone-800 hover:bg-stone-50"
+                                >
+                                    <ExternalLink class="h-3 w-3" />
+                                    <span>Buka & Unduh Stand Cetak</span>
+                                </Link>
+
+                                <a
+                                    v-if="item.shipping_whatsapp_url"
+                                    :href="item.shipping_whatsapp_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-[11px] font-extrabold text-stone-950 hover:brightness-95"
+                                >
+                                    <MessageCircle class="h-3.5 w-3.5" />
+                                    <span>Kirim Update / Resi WA</span>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Inline Fulfillment Update Form -->
+                        <form
+                            @submit.prevent="saveFulfillment(item)"
+                            class="w-full shrink-0 space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-3 lg:w-72"
+                        >
+                            <div>
+                                <label class="mb-1 block text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+                                    Status Produksi & Kirim
+                                </label>
+                                <select
+                                    v-model="getDraft(item).fulfillment_status"
+                                    class="h-9 w-full rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-900 focus:border-emerald-600 focus:outline-none"
+                                >
+                                    <option value="pending_production">1. Antrean Cetak</option>
+                                    <option value="printing_and_nfc">2. Sedang Cetak & Write NFC</option>
+                                    <option value="shipped">3. Sudah Dikirim Kurir</option>
+                                    <option value="delivered">4. Selesai / Diterima</option>
+                                </select>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="mb-1 block text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+                                        Kurir
+                                    </label>
+                                    <input
+                                        v-model="getDraft(item).shipping_courier"
+                                        type="text"
+                                        placeholder="J&T / JNE / SPX"
+                                        class="h-9 w-full rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-emerald-600 focus:outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="mb-1 block text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+                                        No. Resi
+                                    </label>
+                                    <input
+                                        v-model="getDraft(item).shipping_tracking_number"
+                                        type="text"
+                                        placeholder="JP1234567890"
+                                        class="h-9 w-full rounded-lg border border-stone-300 bg-white px-2.5 font-mono text-xs text-stone-900 focus:border-emerald-600 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                :disabled="savingFulfillmentId === item.id"
+                                class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#061912] px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-950 disabled:opacity-60"
+                            >
+                                <Truck class="h-3.5 w-3.5 text-emerald-300" />
+                                <span>{{ savingFulfillmentId === item.id ? 'Menyimpan...' : 'Simpan Status & Resi' }}</span>
+                            </button>
+                        </form>
                     </div>
                 </div>
             </div>

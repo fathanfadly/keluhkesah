@@ -7,8 +7,10 @@ use App\Models\Order;
 use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -21,14 +23,39 @@ class CheckoutController extends Controller
     ): Response {
         Gate::authorize('update', $business);
 
-        if ($business->isUnlocked()) {
+        $plans = $paymentService->plans();
+        $planCode = (string) $request->input('plan_code', '');
+        $selectedPlan = $plans[$planCode] ?? null;
+        $isPhysical = ($selectedPlan['fulfillment_type'] ?? 'digital') === Order::FULFILLMENT_TYPE_PHYSICAL_NFC;
+
+        // Allow ordering physical Acrylic + NFC stand even if the business is already digitally unlocked
+        if ($business->isUnlocked() && ! $isPhysical) {
             return redirect()
                 ->route('businesses.qr', $business)
                 ->with('success', 'QR Code usaha ini sudah aktif.');
         }
 
-        $validated = $request->validate([
+        $rules = [
             'plan_code' => ['required', 'string', 'max:40'],
+        ];
+
+        if ($isPhysical) {
+            $rules = [
+                ...$rules,
+                'shipping_name' => ['required', 'string', 'max:120'],
+                'shipping_phone' => ['required', 'string', 'max:40'],
+                'shipping_address' => ['required', 'string', 'max:500'],
+                'shipping_city' => ['required', 'string', 'max:100'],
+                'shipping_postal_code' => ['nullable', 'string', 'max:20'],
+                'shipping_notes' => ['nullable', 'string', 'max:255'],
+            ];
+        }
+
+        $validated = $request->validate($rules, [
+            'shipping_name.required' => 'Nama penerima Stand Akrilik + NFC wajib diisi.',
+            'shipping_phone.required' => 'Nomor WhatsApp penerima wajib diisi untuk konfirmasi pengiriman & resi.',
+            'shipping_address.required' => 'Alamat lengkap pengiriman wajib diisi.',
+            'shipping_city.required' => 'Kota / Kabupaten tujuan wajib diisi.',
         ]);
 
         try {
@@ -36,6 +63,14 @@ class CheckoutController extends Controller
                 user: $request->user(),
                 business: $business,
                 planCode: $validated['plan_code'],
+                shipping: $isPhysical ? [
+                    'shipping_name' => trim((string) $validated['shipping_name']),
+                    'shipping_phone' => trim((string) $validated['shipping_phone']),
+                    'shipping_address' => trim((string) $validated['shipping_address']),
+                    'shipping_city' => trim((string) $validated['shipping_city']),
+                    'shipping_postal_code' => isset($validated['shipping_postal_code']) ? trim((string) $validated['shipping_postal_code']) : null,
+                    'shipping_notes' => isset($validated['shipping_notes']) ? trim((string) $validated['shipping_notes']) : null,
+                ] : [],
             );
         } catch (Throwable $e) {
             return redirect()
@@ -51,7 +86,49 @@ class CheckoutController extends Controller
             ->route('businesses.qr', $business)
             ->with(
                 'success',
-                "Tagihan {$order->order_number} (Rp ".number_format($order->amount, 0, ',', '.').') berhasil dibuat. Selesaikan pembayaran di bawah untuk mengaktifkan QR.'
+                "Tagihan {$order->order_number} (Rp ".number_format($order->amount, 0, ',', '.').') berhasil dibuat. Selesaikan pembayaran di bawah untuk memproses pesanan.'
+            );
+    }
+
+    public function activateWithQuota(Request $request, Business $business): RedirectResponse
+    {
+        Gate::authorize('update', $business);
+
+        if ($business->isUnlocked()) {
+            return redirect()
+                ->route('businesses.qr', $business)
+                ->with('success', 'QR Code usaha ini sudah aktif.');
+        }
+
+        $user = $request->user();
+
+        $activated = DB::transaction(function () use ($user, $business): bool {
+            if (! $user->consumeDigitalQuota(1)) {
+                return false;
+            }
+
+            $business->forceFill([
+                'payment_status' => Business::PAYMENT_PAID,
+                'paid_at' => now(),
+                'is_active' => true,
+            ])->save();
+
+            return true;
+        });
+
+        if (! $activated) {
+            return redirect()
+                ->route('businesses.qr', $business)
+                ->with('error', 'Kuota barcode usaha Anda sudah habis. Silakan pilih paket pembayaran di bawah.');
+        }
+
+        $remaining = (int) $user->fresh()->digital_qr_quota;
+
+        return redirect()
+            ->route('businesses.qr', $business)
+            ->with(
+                'success',
+                "Berhasil! QR Code usaha aktif menggunakan 1 kuota Paket PDF (sisa kuota Anda: {$remaining} barcode usaha)."
             );
     }
 
@@ -82,7 +159,26 @@ class CheckoutController extends Controller
 
         return redirect()
             ->route('businesses.qr', $order->business_id)
-            ->with('success', 'Konfirmasi pembayaran terkirim! Admin segera memverifikasi & mengaktifkan QR Anda.');
+            ->with('success', 'Konfirmasi pembayaran terkirim! Admin segera memverifikasi & memproses pesanan Anda.');
+    }
+
+    public function checkStatus(Request $request, Order $order, PaymentService $paymentService): RedirectResponse
+    {
+        if ((int) $order->user_id !== (int) $request->user()->id && ! $request->user()->isStaff()) {
+            abort(403);
+        }
+
+        $paid = $paymentService->syncMidtransTransactionStatus($order);
+
+        if ($paid) {
+            return redirect()
+                ->route('businesses.qr', $order->business_id)
+                ->with('success', $this->paidSuccessMessage($order->fresh()));
+        }
+
+        return redirect()
+            ->route('businesses.qr', $order->business_id)
+            ->with('error', 'Pembayaran belum tercatat lunas di Payment Gateway. Jika baru saja transfer, tunggu 10–30 detik lalu cek ulang.');
     }
 
     public function simulatePaid(Request $request, Order $order): RedirectResponse
@@ -99,6 +195,61 @@ class CheckoutController extends Controller
 
         return redirect()
             ->route('businesses.qr', $order->business_id)
-            ->with('success', 'Pembayaran berhasil! QR Code Anda sekarang AKTIF & file Stand HD siap diunduh.');
+            ->with('success', $this->paidSuccessMessage($order->fresh()));
+    }
+
+    public function invoice(Request $request, Order $order): InertiaResponse
+    {
+        if ((int) $order->user_id !== (int) $request->user()->id && ! $request->user()->isStaff()) {
+            abort(403);
+        }
+
+        $order->load(['user', 'business.activeQrCard', 'qrCard']);
+        $plans = config('sales.plans', []);
+        $plan = $plans[$order->plan_code] ?? null;
+
+        return Inertia::render('Orders/Invoice', [
+            'order' => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'plan_code' => $order->plan_code,
+                'plan_name' => $plan['name'] ?? ($order->isPhysicalNfc() ? 'Paket Stand Akrilik + NFC' : 'Paket PDF Siap Print'),
+                'amount' => $order->amount,
+                'quantity' => (int) ($order->quantity ?: 1),
+                'quota_granted' => (int) $order->quota_granted,
+                'status' => $order->status,
+                'payment_method' => $order->payment_method,
+                'external_ref' => $order->external_ref,
+                'paid_at' => $order->paid_at?->translatedFormat('d F Y, H:i').' WIB',
+                'created_at' => $order->created_at?->translatedFormat('d F Y, H:i').' WIB',
+                'fulfillment_type' => $order->fulfillment_type,
+                'fulfillment_status' => $order->fulfillment_status,
+                'is_physical_nfc' => $order->isPhysicalNfc(),
+                'shipping_name' => $order->shipping_name,
+                'shipping_phone' => $order->shipping_phone,
+                'shipping_address' => $order->shipping_address,
+                'shipping_city' => $order->shipping_city,
+                'shipping_postal_code' => $order->shipping_postal_code,
+                'shipping_notes' => $order->shipping_notes,
+                'shipping_courier' => $order->shipping_courier,
+                'shipping_tracking_number' => $order->shipping_tracking_number,
+                'nfc_url' => $order->qrCard?->scan_url ?: $order->business?->activeQrCard?->scan_url ?: $order->business?->public_review_url,
+                'customer_name' => $order->user?->name,
+                'customer_email' => $order->user?->email,
+                'business_id' => $order->business_id,
+                'business_name' => $order->business?->name,
+            ],
+        ]);
+    }
+
+    protected function paidSuccessMessage(Order $order): string
+    {
+        if ($order->isPhysicalNfc()) {
+            return "Pembayaran {$order->order_number} LUNAS! QR & PDF digital langsung aktif sekarang, dan pesanan Stand Akrilik + NFC Anda masuk antrean cetak & pengiriman.";
+        }
+
+        $remaining = (int) ($order->user?->fresh()?->digital_qr_quota ?? 0);
+
+        return "Pembayaran {$order->order_number} LUNAS! File PDF siap print terbuka & Anda masih punya sisa kuota {$remaining} pembuatan barcode usaha lagi.";
     }
 }

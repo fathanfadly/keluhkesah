@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
 import {
@@ -15,6 +15,7 @@ import {
     MessageSquareText,
     Sparkles,
     AlertTriangle,
+    FileDown,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -24,6 +25,10 @@ const props = defineProps({
     recentFeedbacks: { type: Array, required: true },
     latestInsight: { type: Object, default: null },
 });
+
+const page = usePage();
+const remainingQuota = computed(() => Number(page.props.auth?.user?.digital_qr_quota || 0));
+const totalQuota = computed(() => Number(page.props.auth?.user?.digital_qr_quota_total || 0));
 
 const maxDailyScans = computed(() => {
     const max = Math.max(...props.dailyTrend.map((d) => d.scans), 1);
@@ -41,7 +46,7 @@ const barHeightPct = (value) => {
 
     <AppLayout>
         <!-- Header -->
-        <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-extrabold tracking-tight text-stone-950 sm:text-3xl">
                     Ringkasan Review & Scan QR
@@ -56,6 +61,41 @@ const barHeightPct = (value) => {
             >
                 <Plus class="h-4 w-4" />
                 Daftarkan Usaha Baru
+            </Link>
+        </div>
+
+        <!-- Remaining Digital PDF Barcode Quota Strip -->
+        <div
+            v-if="remainingQuota > 0"
+            class="mb-6 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+        >
+            <div class="flex items-start gap-3">
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#061912] text-emerald-300">
+                    <FileDown class="h-4 w-4" />
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-extrabold text-stone-950">
+                            Sisa Kuota Paket PDF Siap Print: {{ remainingQuota }} Usaha
+                        </span>
+                        <span
+                            v-if="totalQuota > 0"
+                            class="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200"
+                        >
+                            {{ remainingQuota }} / {{ totalQuota }} slot tersisa
+                        </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-stone-600">
+                        Setiap usaha baru yang Anda daftarkan akan langsung terbuka unduhan PDF siap print tanpa perlu bayar ulang.
+                    </p>
+                </div>
+            </div>
+            <Link
+                href="/businesses/create"
+                class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-emerald-800"
+            >
+                <Plus class="h-3.5 w-3.5" />
+                Pakai Kuota Sekarang
             </Link>
         </div>
 
