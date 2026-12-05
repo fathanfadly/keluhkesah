@@ -1,6 +1,6 @@
 <script setup>
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import {
     Star,
     ArrowRight,
@@ -13,6 +13,8 @@ import {
     FileDown,
     Wifi,
     Check,
+    Menu,
+    X,
 } from 'lucide-vue-next';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
 import BrandLogo from '@/Components/BrandLogo.vue';
@@ -22,6 +24,8 @@ const props = defineProps({
     demoQrSvg: { type: String, required: true },
     salesPlans: { type: Array, default: () => [] },
 });
+
+const mobileNavOpen = ref(false);
 
 const page = usePage();
 const isLoggedIn = computed(() => Boolean(page.props.auth?.user));
@@ -48,46 +52,113 @@ const lowestPlanPrice = computed(() => {
 
     <div class="min-h-screen bg-[#FAFAF8] text-stone-900">
         <!-- Navbar -->
-        <header class="sticky top-0 z-30 border-b border-stone-200/70 bg-[#FAFAF8]/90 backdrop-blur-md">
-            <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-                <Link href="/" class="flex shrink-0 items-center gap-2 sm:gap-2.5">
-                    <BrandLogo size-class="h-9 w-9" />
-                    <span class="text-base font-extrabold tracking-tight whitespace-nowrap text-stone-900 sm:text-lg">
+        <header class="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FAFAF8]/90 backdrop-blur-md">
+            <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+                <!-- Left: Brand -->
+                <Link href="/" class="group flex shrink-0 items-center gap-2.5">
+                    <BrandLogo size-class="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
+                    <span class="text-[15px] font-extrabold tracking-tight whitespace-nowrap text-stone-950 sm:text-base">
                         {{ site.brand_name || 'Keluh Kesah' }}
                     </span>
                 </Link>
 
-                <div class="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+                <!-- Center: Clean Pill Links (Desktop) -->
+                <nav
+                    aria-label="Navigasi landing page"
+                    class="hidden items-center gap-0.5 rounded-full border border-stone-200/80 bg-white/80 p-1 shadow-2xs md:flex"
+                >
+                    <a
+                        href="#cara-kerja"
+                        class="rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-950"
+                    >
+                        Cara Kerja
+                    </a>
                     <a
                         href="#paket-harga"
-                        class="hidden rounded-xl px-3 py-2 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-200/60 hover:text-stone-900 sm:inline-flex sm:text-sm"
+                        class="rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-950"
                     >
                         Harga Paket
                     </a>
+                    <Link
+                        href="/demo-review"
+                        class="rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-950"
+                    >
+                        Coba Demo
+                    </Link>
+                </nav>
+
+                <!-- Right: Auth / CTA -->
+                <div class="flex shrink-0 items-center gap-2">
                     <template v-if="isLoggedIn">
                         <Link
                             :href="isStaff ? '/admin' : '/dashboard'"
-                            class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold whitespace-nowrap text-white shadow-sm transition-colors hover:bg-emerald-800 sm:px-4 sm:text-sm"
+                            class="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-700 px-4 text-xs font-bold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-emerald-800"
                         >
-                            {{ isStaff ? 'Buka Panel Admin' : 'Buka Dashboard' }}
-                            <ArrowRight class="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                            <span>{{ isStaff ? 'Panel Admin' : 'Dashboard' }}</span>
+                            <ArrowRight class="h-3.5 w-3.5" />
                         </Link>
                     </template>
                     <template v-else>
                         <Link
                             href="/login"
-                            class="rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap text-stone-700 transition-colors hover:bg-stone-200/60 hover:text-stone-900 sm:px-4 sm:text-sm"
+                            class="hidden h-9 items-center rounded-full px-3.5 text-xs font-semibold whitespace-nowrap text-stone-700 transition-colors hover:bg-stone-200/60 hover:text-stone-950 sm:inline-flex"
                         >
                             Masuk
                         </Link>
                         <Link
                             href="/register"
-                            class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold whitespace-nowrap text-white shadow-sm transition-colors hover:bg-emerald-800 sm:px-4 sm:text-sm"
+                            class="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-700 px-4 text-xs font-bold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-emerald-800"
                         >
-                            Daftar Gratis
-                            <ArrowRight class="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                            <span>Daftar Gratis</span>
+                            <ArrowRight class="h-3.5 w-3.5" />
                         </Link>
                     </template>
+
+                    <button
+                        type="button"
+                        @click="mobileNavOpen = !mobileNavOpen"
+                        class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 transition-colors hover:bg-stone-50 md:hidden"
+                        :aria-expanded="mobileNavOpen"
+                        aria-label="Toggle Menu"
+                    >
+                        <Menu v-if="!mobileNavOpen" class="h-4 w-4" />
+                        <X v-else class="h-4 w-4" />
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile Drawer -->
+            <div v-if="mobileNavOpen" class="border-t border-stone-200/80 bg-white px-4 py-3.5 shadow-lg md:hidden">
+                <div class="flex flex-col gap-1">
+                    <a
+                        href="#cara-kerja"
+                        @click="mobileNavOpen = false"
+                        class="rounded-xl px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
+                    >
+                        Cara Kerja
+                    </a>
+                    <a
+                        href="#paket-harga"
+                        @click="mobileNavOpen = false"
+                        class="rounded-xl px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
+                    >
+                        Harga Paket
+                    </a>
+                    <Link
+                        href="/demo-review"
+                        @click="mobileNavOpen = false"
+                        class="rounded-xl px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
+                    >
+                        Coba Halaman Demo
+                    </Link>
+                    <Link
+                        v-if="!isLoggedIn"
+                        href="/login"
+                        @click="mobileNavOpen = false"
+                        class="mt-1 rounded-xl border border-stone-200 px-3.5 py-2.5 text-center text-sm font-semibold text-stone-800 hover:bg-stone-50"
+                    >
+                        Masuk ke Akun
+                    </Link>
                 </div>
             </div>
         </header>
@@ -189,7 +260,7 @@ const lowestPlanPrice = computed(() => {
         </section>
 
         <!-- How It Works -->
-        <section class="border-t border-stone-200/80 bg-white py-20">
+        <section id="cara-kerja" class="scroll-mt-20 border-t border-stone-200/80 bg-white py-20">
             <div class="mx-auto max-w-6xl px-4 sm:px-6">
                 <div class="max-w-2xl">
                     <span class="text-xs font-bold tracking-widest text-emerald-700 uppercase">Alur Kerja</span>
@@ -242,7 +313,7 @@ const lowestPlanPrice = computed(() => {
         </section>
 
         <!-- Pricing Packages -->
-        <section id="paket-harga" class="border-t border-stone-200/80 bg-[#FAFAF8] py-20">
+        <section id="paket-harga" class="scroll-mt-20 border-t border-stone-200/80 bg-[#FAFAF8] py-20">
             <div class="mx-auto max-w-6xl px-4 sm:px-6">
                 <div class="mx-auto max-w-2xl text-center">
                     <span class="text-xs font-bold tracking-widest text-emerald-700 uppercase">Pilihan Paket</span>
