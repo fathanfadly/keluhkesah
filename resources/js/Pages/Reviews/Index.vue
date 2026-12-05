@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
 import ReviewSettingsModal from '@/Components/Reviews/ReviewSettingsModal.vue';
@@ -72,8 +72,6 @@ const showDistribution = ref(false);
 const PAGE_SIZE = 10;
 const visibleCount = ref(PAGE_SIZE);
 const expandedComments = ref({});
-
-const sampleForm = useForm({ mode: 'sample' });
 
 watch([quickFilter, starFilter, sourceFilter, searchQuery], () => {
     visibleCount.value = PAGE_SIZE;
@@ -175,14 +173,6 @@ const runAnalysis = () => {
             },
         },
     );
-};
-
-const loadSampleQuick = () => {
-    if (!selectedBusiness.value || sampleForm.processing) return;
-    sampleForm.mode = 'sample';
-    sampleForm.post(`/businesses/${selectedBusiness.value.id}/reviews/import`, {
-        preserveScroll: true,
-    });
 };
 
 const deleteReview = (review) => {
@@ -631,7 +621,7 @@ const priorityLabel = (priority) => {
                         Belum Ada Ulasan untuk {{ selectedBusiness.name }}
                     </h2>
                     <p class="mx-auto mt-1.5 max-w-md text-sm text-stone-500">
-                        Hubungkan akun Google Bisnis untuk menarik ulasan otomatis, atau coba pakai data contoh terlebih dahulu.
+                        Hubungkan akun Google Bisnis untuk menarik ulasan otomatis, atau tambahkan ulasan pelanggan secara manual.
                     </p>
                     <div class="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
                         <a
@@ -655,12 +645,11 @@ const priorityLabel = (priority) => {
 
                         <button
                             type="button"
-                            @click="loadSampleQuick"
-                            :disabled="sampleForm.processing"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-5 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50 sm:w-auto"
+                            @click="showImportModal = true"
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-5 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 sm:w-auto"
                         >
-                            <Sparkles class="h-4 w-4 text-emerald-700" />
-                            {{ sampleForm.processing ? 'Memuat...' : 'Coba Data Contoh' }}
+                            <Upload class="h-4 w-4 text-emerald-700" />
+                            Impor Ulasan Manual
                         </button>
                     </div>
                 </div>

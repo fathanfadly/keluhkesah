@@ -19,15 +19,17 @@ class SalesDashboardController extends Controller
     public function dashboard(Request $request): Response
     {
         $paidOrdersQuery = Order::query()->where('status', Order::STATUS_PAID);
+        $realBusinessesBase = Business::query()->whereHas('user', fn ($q) => $q->where('is_demo', false));
 
-        $totalCustomers = (int) User::query()->where('role', User::ROLE_CUSTOMER)->count();
+        $totalCustomers = (int) User::query()->where('role', User::ROLE_CUSTOMER)->where('is_demo', false)->count();
         $claimedCustomers = (int) User::query()
             ->where('role', User::ROLE_CUSTOMER)
+            ->where('is_demo', false)
             ->whereNull('claim_token')
             ->count();
 
-        $totalBusinesses = (int) Business::query()->count();
-        $activeBusinesses = (int) Business::query()
+        $totalBusinesses = (int) (clone $realBusinessesBase)->count();
+        $activeBusinesses = (int) (clone $realBusinessesBase)
             ->where('is_active', true)
             ->where('payment_status', Business::PAYMENT_PAID)
             ->count();
@@ -39,14 +41,14 @@ class SalesDashboardController extends Controller
             'total_businesses' => $totalBusinesses,
             'active_businesses' => $activeBusinesses,
             'unpaid_businesses' => max(0, $totalBusinesses - $activeBusinesses),
-            'total_scans' => (int) QrScan::query()->count(),
+            'total_scans' => (int) QrScan::query()->whereHas('business.user', fn ($q) => $q->where('is_demo', false))->count(),
             'total_revenue' => (int) (clone $paidOrdersQuery)->sum('amount'),
             'total_paid_orders' => (int) (clone $paidOrdersQuery)->count(),
-            'door_to_door_count' => (int) Business::query()->where('acquisition_channel', Business::CHANNEL_DOOR_TO_DOOR)->count(),
+            'door_to_door_count' => (int) (clone $realBusinessesBase)->where('acquisition_channel', Business::CHANNEL_DOOR_TO_DOOR)->count(),
             'door_to_door_revenue' => (int) (clone $paidOrdersQuery)->where('channel', Order::CHANNEL_DOOR_TO_DOOR)->sum('amount'),
-            'marketplace_count' => (int) Business::query()->where('acquisition_channel', Business::CHANNEL_MARKETPLACE)->count(),
+            'marketplace_count' => (int) (clone $realBusinessesBase)->where('acquisition_channel', Business::CHANNEL_MARKETPLACE)->count(),
             'marketplace_revenue' => (int) (clone $paidOrdersQuery)->where('channel', Order::CHANNEL_MARKETPLACE)->sum('amount'),
-            'web_count' => (int) Business::query()->where('acquisition_channel', Business::CHANNEL_WEB_SELF_SERVICE)->count(),
+            'web_count' => (int) (clone $realBusinessesBase)->where('acquisition_channel', Business::CHANNEL_WEB_SELF_SERVICE)->count(),
             'web_revenue' => (int) (clone $paidOrdersQuery)->where('channel', Order::CHANNEL_WEB_SELF_SERVICE)->sum('amount'),
             'waiting_verification_count' => (int) Order::query()->where('status', Order::STATUS_WAITING_VERIFICATION)->count(),
             'unclaimed_qr_count' => (int) QrCard::query()->where('status', QrCard::STATUS_UNCLAIMED)->count(),
@@ -74,7 +76,7 @@ class SalesDashboardController extends Controller
                 'created_at_human' => $o->created_at?->diffForHumans(),
             ]);
 
-        $recentBusinesses = Business::query()
+        $recentBusinesses = (clone $realBusinessesBase)
             ->with(['user', 'activeQrCard'])
             ->latest()
             ->limit(6)

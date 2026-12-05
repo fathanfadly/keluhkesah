@@ -14,17 +14,25 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $adminEmail = (string) env('ADMIN_SEED_EMAIL', 'admin@keluhkesah.my.id');
+        $adminPassword = (string) env('ADMIN_SEED_PASSWORD', '');
+
+        if ($adminPassword === '') {
+            $adminPassword = \Illuminate\Support\Str::random(24);
+        }
+
         $owner = User::firstOrCreate(
-            ['email' => 'demo@keluhkesah.my.id'],
+            ['email' => $adminEmail],
             [
-                'name' => 'Budi Santoso',
-                'password' => 'password',
+                'name' => 'Admin Keluh Kesah',
+                'password' => $adminPassword,
                 'role' => User::ROLE_ADMIN,
+                'is_demo' => false,
             ],
         );
 
         if ($owner->role !== User::ROLE_ADMIN) {
-            $owner->forceFill(['role' => User::ROLE_ADMIN])->save();
+            $owner->forceFill(['role' => User::ROLE_ADMIN, 'is_demo' => false])->save();
         }
 
         if (QrCard::query()->count() === 0) {
@@ -34,7 +42,7 @@ class DatabaseSeeder extends Seeder
                     'code' => QrCard::generateUniqueCode(),
                     'activation_pin' => QrCard::generatePin(),
                     'status' => QrCard::STATUS_UNCLAIMED,
-                    'notes' => 'Stok awal demo Door-to-Door & Marketplace',
+                    'notes' => 'Stok awal Door-to-Door & Marketplace',
                 ]);
             }
         }

@@ -78,9 +78,15 @@ class AuthController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
+        $user = $request->user();
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if ($user && $user->isDemo()) {
+            $user->delete();
+        }
 
         return redirect()->route('home');
     }

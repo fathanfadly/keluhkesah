@@ -1,5 +1,6 @@
 <script setup>
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowRight, Sparkles } from 'lucide-vue-next';
 import BrandLogo from '@/Components/BrandLogo.vue';
 
@@ -9,9 +10,20 @@ const form = useForm({
     remember: true,
 });
 
-const fillDemo = () => {
-    form.email = 'demo@keluhkesah.my.id';
-    form.password = 'password';
+const startingDemo = ref(false);
+
+const startIsolatedDemo = () => {
+    if (startingDemo.value) return;
+    startingDemo.value = true;
+    router.post(
+        '/demo/start',
+        {},
+        {
+            onFinish: () => {
+                startingDemo.value = false;
+            },
+        },
+    );
 };
 
 const submit = () => {
@@ -38,19 +50,22 @@ const submit = () => {
             </div>
 
             <div class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm sm:p-7">
-                <!-- Quick Demo Helper -->
-                <div class="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs">
+                <!-- Isolated Per-User Demo Trigger -->
+                <div class="mb-5 flex flex-col gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0 text-emerald-950">
-                        <span class="font-bold">Akun Demo:</span>
-                        <span class="ml-1 font-mono break-all">demo@keluhkesah.my.id</span>
+                        <div class="font-bold">Ingin lihat tampilan dashboard dulu?</div>
+                        <p class="mt-0.5 text-[11px] leading-relaxed text-emerald-900/80">
+                            Coba ruang demo pribadi khusus untuk Anda (tanpa berbagi akun, QR &amp; PDF terkunci hingga berlangganan).
+                        </p>
                     </div>
                     <button
                         type="button"
-                        @click="fillDemo"
-                        class="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800"
+                        :disabled="startingDemo"
+                        @click="startIsolatedDemo"
+                        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#061912] px-3 py-2 text-[11px] font-bold text-[#EFE7D6] transition-colors hover:bg-emerald-950 disabled:opacity-60"
                     >
-                        <Sparkles class="h-3 w-3" />
-                        Isi Otomatis
+                        <Sparkles class="h-3.5 w-3.5 text-emerald-300" />
+                        {{ startingDemo ? 'Menyiapkan...' : 'Coba Demo' }}
                     </button>
                 </div>
 

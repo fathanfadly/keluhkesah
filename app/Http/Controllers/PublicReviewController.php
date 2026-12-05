@@ -13,18 +13,49 @@ use Inertia\Response;
 
 class PublicReviewController extends Controller
 {
+    public function demoShowcase(): Response
+    {
+        return Inertia::render('Public/ReviewPage', [
+            'business' => [
+                'id' => 0,
+                'name' => 'Kopi Senja Nusantara (Contoh)',
+                'slug' => 'demo-showcase',
+                'category' => 'Cafe & Restoran',
+                'address' => 'Jl. Kemang Raya No. 48, Jakarta Selatan',
+                'phone' => null,
+                'welcome_message' => 'Ini adalah contoh tampilan halaman yang dilihat pelanggan Anda saat memindai QR Code atau menempelkan HP ke Stand NFC Keluh Kesah.',
+                'brand_color' => '#065F46',
+                'logo_url' => null,
+                'background_url' => null,
+                'resolved_google_review_url' => 'https://search.google.com/local/writereview?placeid=ChIJLbFk59L1aS4RyLzp4OHWKj0',
+                'redirect_mode' => 'landing',
+            ],
+            'scanId' => null,
+            'isPreview' => true,
+        ]);
+    }
+
     public function show(Request $request, string $slug): Response|RedirectResponse
     {
-        $business = Business::query()->where('slug', $slug)->firstOrFail();
+        $business = Business::query()->with('user')->where('slug', $slug)->firstOrFail();
 
         return $this->renderBusiness($request, $business);
     }
 
     public function renderBusiness(Request $request, Business $business): Response|RedirectResponse
     {
-        $isPreview = $request->boolean('preview');
+        $business->loadMissing('user');
 
-        if ((! $business->is_active || ! $business->isUnlocked()) && ! $isPreview) {
+        $viewer = $request->user();
+        $isOwnerOrStaff = $viewer && ((int) $viewer->id === (int) $business->user_id || $viewer->isStaff());
+
+        // Preview bypass is STRICTLY restricted to the authenticated owner or admin/staff — never public guests
+        $isPreview = $request->boolean('preview') && $isOwnerOrStaff;
+
+        $isDemoBusiness = (bool) $business->user?->isDemo();
+        $isPubliclyActive = ! $isDemoBusiness && $business->is_active && $business->isUnlocked();
+
+        if (! $isPubliclyActive && ! $isPreview) {
             return Inertia::render('Public/InactiveBusiness', [
                 'businessName' => $business->name,
             ]);

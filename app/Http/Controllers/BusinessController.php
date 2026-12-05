@@ -102,13 +102,20 @@ class BusinessController extends Controller
         }
 
         $user = $request->user();
-        $paywallActive = (bool) config('sales.web_paywall_enabled', true) && ! $user->isStaff();
+
+        if ($user->isDemo() && $user->businesses()->count() >= 2) {
+            return redirect()
+                ->route('businesses.index')
+                ->with('error', 'Mode Demo dibatasi maksimal 2 contoh usaha. Buat akun permanen untuk mendaftarkan usaha Anda sendiri.');
+        }
+
+        $paywallActive = $user->isDemo() || ((bool) config('sales.web_paywall_enabled', true) && ! $user->isStaff());
         $usedQuota = false;
 
         $business = DB::transaction(function () use ($user, $data, $logoPath, $backgroundPath, $paywallActive, &$usedQuota): Business {
             $requiresPayment = $paywallActive;
 
-            if ($requiresPayment && $user->consumeDigitalQuota(1)) {
+            if (! $user->isDemo() && $requiresPayment && $user->consumeDigitalQuota(1)) {
                 $requiresPayment = false;
                 $usedQuota = true;
             }
@@ -133,7 +140,9 @@ class BusinessController extends Controller
             ]);
         });
 
-        if ($usedQuota) {
+        if ($user->isDemo()) {
+            $flashMessage = 'Pratinjau contoh usaha berhasil dibuat di Mode Demo! Buat akun permanen & pilih paket untuk mendapatkan QR Code aktif dan file PDF siap print.';
+        } elseif ($usedQuota) {
             $remaining = (int) $user->fresh()->digital_qr_quota;
             $flashMessage = "Usaha berhasil dibuat & langsung AKTIF menggunakan kuota Paket PDF Anda! (Sisa kuota: {$remaining} barcode usaha).";
         } elseif ($paywallActive) {
@@ -329,8 +338,12 @@ class BusinessController extends Controller
             ? $business->activeQrCard->scan_url
             : $business->public_review_url;
 
-        $isUnlocked = $business->isUnlocked() || (bool) $request->user()?->isStaff();
+        $isDemoUser = (bool) $request->user()?->isDemo();
+        $isUnlocked = ! $isDemoUser && ($business->isUnlocked() || (bool) $request->user()?->isStaff());
         $latestOrder = $business->latestOrder;
+
+        // Security: Never expose the real scannable QR SVG to unpaid or demo accounts (prevents screenshot theft)
+        $qrEncodedUrl = $isUnlocked ? $effectiveScanUrl : route('register', ['ref' => 'qr-locked']);
 
         $physicalOrder = $business->orders()
             ->with('qrCard')
@@ -400,17 +413,17 @@ class BusinessController extends Controller
                 'avg_rating' => $business->review_feedbacks_avg_rating
                     ? round((float) $business->review_feedbacks_avg_rating, 1)
                     : null,
-                'public_review_url' => $effectiveScanUrl,
+                'public_review_url' => $isUnlocked ? $effectiveScanUrl : null,
+                'preview_review_url' => $business->public_review_url.'?preview=1',
                 'resolved_google_review_url' => $business->resolved_google_review_url,
             ],
-            'qrSvg' => $qrCodeService->generateSvg($effectiveScanUrl, 320, '#111827'),
-            'qrSvgBranded' => $qrCodeService->generateSvg($effectiveScanUrl, 320, $business->brand_color),
+            'qrSvg' => $qrCodeService->generateSvg($qrEncodedUrl, 320, '#111827'),
+            'qrSvgBranded' => $qrCodeService->generateSvg($qrEncodedUrl, 320, $business->brand_color),
             'pngAvailable' => extension_loaded('imagick'),
             'recentFeedbacks' => $recentFeedbacks,
             'salesPlans' => array_values(config('sales.plans', [])),
             'paymentDriver' => (string) config('sales.payment.driver', 'manual'),
             'manualPayment' => config('sales.payment.manual'),
-            'canSimulateWebhook' => ! app()->isProduction(),
             'latestOrder' => $serializeOrder($latestOrder),
             'physicalOrder' => $serializeOrder($physicalOrder),
         ]);
@@ -420,7 +433,7 @@ class BusinessController extends Controller
     {
         Gate::authorize('view', $business);
 
-        if (! $business->isUnlocked() && ! $request->user()?->isStaff()) {
+        if ($request->user()?->isDemo() || (! $business->isUnlocked() && ! $request->user()?->isStaff())) {
             abort(403, 'Selesaikan pembayaran aktivasi terlebih dahulu untuk mengunduh file QR Code.');
         }
 

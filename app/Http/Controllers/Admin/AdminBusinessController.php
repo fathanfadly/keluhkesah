@@ -18,31 +18,33 @@ class AdminBusinessController extends Controller
         $statusFilter = (string) $request->query('status', 'all');
         $search = trim((string) $request->query('q', ''));
 
+        $realBusinessesBase = Business::query()->whereHas('user', fn ($q) => $q->where('is_demo', false));
+
         $stats = [
-            'total_customers' => (int) User::query()->where('role', User::ROLE_CUSTOMER)->count(),
-            'total_businesses' => (int) Business::query()->count(),
-            'active_businesses' => (int) Business::query()
+            'total_customers' => (int) User::query()->where('role', User::ROLE_CUSTOMER)->where('is_demo', false)->count(),
+            'total_businesses' => (int) (clone $realBusinessesBase)->count(),
+            'active_businesses' => (int) (clone $realBusinessesBase)
                 ->where('is_active', true)
                 ->where('payment_status', Business::PAYMENT_PAID)
                 ->count(),
-            'unpaid_businesses' => (int) Business::query()
+            'unpaid_businesses' => (int) (clone $realBusinessesBase)
                 ->where(function ($q) {
                     $q->where('is_active', false)
                         ->orWhere('payment_status', '!=', Business::PAYMENT_PAID);
                 })
                 ->count(),
-            'door_to_door_businesses' => (int) Business::query()
+            'door_to_door_businesses' => (int) (clone $realBusinessesBase)
                 ->where('acquisition_channel', Business::CHANNEL_DOOR_TO_DOOR)
                 ->count(),
-            'marketplace_businesses' => (int) Business::query()
+            'marketplace_businesses' => (int) (clone $realBusinessesBase)
                 ->where('acquisition_channel', Business::CHANNEL_MARKETPLACE)
                 ->count(),
-            'web_businesses' => (int) Business::query()
+            'web_businesses' => (int) (clone $realBusinessesBase)
                 ->where('acquisition_channel', Business::CHANNEL_WEB_SELF_SERVICE)
                 ->count(),
         ];
 
-        $businesses = Business::query()
+        $businesses = (clone $realBusinessesBase)
             ->with(['user', 'activeQrCard'])
             ->withCount(['reviewFeedbacks', 'googleReviews'])
             ->when($channelFilter !== 'all', fn ($q) => $q->where('acquisition_channel', $channelFilter))

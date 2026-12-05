@@ -9,6 +9,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BusinessController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\GoogleBusinessOAuthController;
 use App\Http\Controllers\GooglePlaceLookupController;
 use App\Http\Controllers\HomeController;
@@ -19,6 +20,9 @@ use App\Http\Controllers\SmartQrController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+
+// Public read-only interactive showcase for landing page (never touches real customer data)
+Route::get('/demo-review', [PublicReviewController::class, 'demoShowcase'])->name('public.review.demo');
 
 // Public QR scan & Google review landing routes
 Route::get('/r/{slug}', [PublicReviewController::class, 'show'])->name('public.review.show');
@@ -44,11 +48,17 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+
+    // Per-user isolated temporary demo session (rate-limited, never shared, never unlocks real QR)
+    Route::post('/demo/start', [DemoSessionController::class, 'start'])
+        ->middleware('throttle:10,1')
+        ->name('demo.start');
 });
 
 // Authenticated business owner routes
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::post('/demo/exit-to-register', [DemoSessionController::class, 'exitToRegister'])->name('demo.exit-to-register');
 
     // Smart Google Maps URL / Business Name -> Place ID Resolver (Zero Place ID Finder!)
     Route::post('/google-maps/resolve', [GooglePlaceLookupController::class, 'resolve'])->name('google-maps.resolve');
@@ -83,7 +93,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/businesses/{business}/activate-with-quota', [CheckoutController::class, 'activateWithQuota'])->name('businesses.activate-with-quota');
     Route::post('/orders/{order}/confirm-manual', [CheckoutController::class, 'confirmManual'])->name('orders.confirm-manual');
     Route::post('/orders/{order}/check-status', [CheckoutController::class, 'checkStatus'])->name('orders.check-status');
-    Route::post('/orders/{order}/simulate-paid', [CheckoutController::class, 'simulatePaid'])->name('orders.simulate-paid');
     Route::get('/orders/{order}/invoice', [CheckoutController::class, 'invoice'])->name('orders.invoice');
 
     // Admin & Sales Operations Panel (Dashboard, Usaha Terinput, Penjualan, Stok QR)

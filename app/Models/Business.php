@@ -116,6 +116,10 @@ class Business extends Model
 
     public function isUnlocked(): bool
     {
+        if ($this->user && $this->user->isDemo()) {
+            return false;
+        }
+
         $status = $this->payment_status ?: self::PAYMENT_PAID;
 
         return in_array($status, [self::PAYMENT_PAID, self::PAYMENT_COMPLIMENTARY], true);

@@ -237,24 +237,41 @@ class GoogleReviewsAndInsightsTest extends TestCase
         $this->assertNotEmpty($fallbackInsight->top_complaints);
     }
 
-    public function test_sample_bulk_import_delete_and_foreign_user_authorization(): void
+    public function test_manual_bulk_import_rejects_sample_mode_and_enforces_authorization(): void
     {
         $owner = User::factory()->create();
         $intruder = User::factory()->create();
         $business = $this->createBusiness($owner);
 
-        // Foreign user cannot sync, analyze, or import
+        // Foreign user cannot import
         $this->actingAs($intruder)
-            ->post(route('businesses.reviews.import', $business), ['mode' => 'sample'])
+            ->post(route('businesses.reviews.import', $business), [
+                'mode' => 'single',
+                'author_name' => 'Intruder',
+                'rating' => 1,
+                'comment' => 'Tidak diizinkan',
+            ])
             ->assertForbidden();
 
-        // Owner loads sample reviews & automatically generates insight
+        // Sample fake review mode is permanently removed (rejected by validation)
         $this->actingAs($owner)
             ->post(route('businesses.reviews.import', $business), ['mode' => 'sample'])
+            ->assertSessionHasErrors('mode');
+
+        $this->assertSame(0, $business->googleReviews()->count());
+
+        // Owner imports single review & automatically generates insight
+        $this->actingAs($owner)
+            ->post(route('businesses.reviews.import', $business), [
+                'mode' => 'single',
+                'author_name' => 'Raka Pratama',
+                'rating' => 2,
+                'comment' => 'Pelayanan agak lama di jam makan siang.',
+            ])
             ->assertRedirect()
             ->assertSessionHas('success');
 
-        $this->assertSame(8, $business->googleReviews()->count());
+        $this->assertSame(1, $business->googleReviews()->count());
         $this->assertDatabaseCount('review_insights', 1);
 
         // Owner bulk imports pipe-delimited lines
@@ -268,7 +285,7 @@ class GoogleReviewsAndInsightsTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
 
-        $this->assertSame(10, $business->googleReviews()->count());
+        $this->assertSame(3, $business->googleReviews()->count());
         $this->assertEquals(4.5, $business->fresh()->google_rating);
         $this->assertSame(95, $business->fresh()->google_reviews_total);
 
@@ -279,7 +296,7 @@ class GoogleReviewsAndInsightsTest extends TestCase
             ->delete(route('businesses.reviews.destroy', [$business, $review]))
             ->assertRedirect();
 
-        $this->assertSame(9, $business->googleReviews()->count());
+        $this->assertSame(2, $business->googleReviews()->count());
     }
 
     public function test_artisan_sync_command_runs_successfully(): void

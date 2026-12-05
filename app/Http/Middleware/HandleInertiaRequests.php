@@ -47,6 +47,7 @@ class HandleInertiaRequests extends Middleware
                     'role' => $request->user()->role,
                     'is_staff' => $request->user()->isStaff(),
                     'is_admin' => $request->user()->isAdmin(),
+                    'is_demo' => $request->user()->isDemo(),
                     'digital_qr_quota' => (int) $request->user()->digital_qr_quota,
                     'digital_qr_quota_total' => (int) $request->user()->digital_qr_quota_total,
                 ] : null,

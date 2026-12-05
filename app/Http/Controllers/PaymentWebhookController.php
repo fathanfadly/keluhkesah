@@ -26,8 +26,13 @@ class PaymentWebhookController extends Controller
 
             $txStatus = strtolower((string) ($payload['transaction_status'] ?? ''));
             $fraudStatus = strtolower((string) ($payload['fraud_status'] ?? 'accept'));
+            $paidAmount = (int) round((float) ($payload['gross_amount'] ?? 0));
 
             if ($txStatus === 'settlement' || ($txStatus === 'capture' && $fraudStatus === 'accept')) {
+                if ($paidAmount !== (int) $order->amount) {
+                    return response()->json(['ok' => false, 'message' => 'Amount mismatch'], 422);
+                }
+
                 $order->markAsPaid(
                     paymentMethod: 'midtrans_'.($payload['payment_type'] ?? 'snap'),
                     externalRef: (string) ($payload['transaction_id'] ?? $order->external_ref),

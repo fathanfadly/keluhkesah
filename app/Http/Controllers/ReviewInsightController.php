@@ -262,7 +262,7 @@ class ReviewInsightController extends Controller
         Gate::authorize('update', $business);
 
         $validated = $request->validate([
-            'mode' => ['required', 'in:sample,single,bulk'],
+            'mode' => ['required', 'in:single,bulk'],
             'author_name' => ['nullable', 'string', 'max:120'],
             'rating' => ['nullable', 'integer', 'min:1', 'max:5'],
             'comment' => ['nullable', 'string', 'max:2000'],
@@ -279,18 +279,6 @@ class ReviewInsightController extends Controller
             ? (int) $validated['google_reviews_total']
             : null;
 
-        if ($validated['mode'] === 'sample') {
-            $counts = $this->syncService->seedSampleReviews($business);
-            $this->insightService->generate($business);
-
-            return redirect()
-                ->route('reviews.index', ['business' => $business->id])
-                ->with(
-                    'success',
-                    "Data contoh ulasan Google berhasil dimuat ({$counts['created_count']} baru) dan Rangkuman Keluh Kesah langsung dibuat!"
-                );
-        }
-
         if ($validated['mode'] === 'single') {
             if (empty($validated['rating'])) {
                 return redirect()
@@ -301,10 +289,10 @@ class ReviewInsightController extends Controller
             $counts = $this->syncService->importReviews(
                 $business,
                 [[
-                    'author_name' => $validated['author_name'] ?: 'Pelanggan Google',
+                    'author_name' => ($validated['author_name'] ?? '') ?: 'Pelanggan Google',
                     'rating' => (int) $validated['rating'],
                     'comment' => $validated['comment'] ?? '',
-                    'relative_time' => $validated['relative_time'] ?: 'Baru ditambahkan',
+                    'relative_time' => ($validated['relative_time'] ?? '') ?: 'Baru ditambahkan',
                 ]],
                 $overrideRating,
                 $overrideTotal,

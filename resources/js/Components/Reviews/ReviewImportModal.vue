@@ -10,10 +10,10 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
-const importTab = ref('sample'); // sample | single | bulk
+const importTab = ref('single'); // single | bulk
 
 const importForm = useForm({
-    mode: 'sample',
+    mode: 'single',
     author_name: '',
     rating: 2,
     comment: '',
@@ -61,12 +61,11 @@ const submitImport = () => {
             </div>
 
             <!-- Tabs -->
-            <div class="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 sm:gap-1.5">
+            <div class="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 sm:gap-1.5">
                 <button
                     v-for="tab in [
-                        { id: 'sample', label: 'Data Contoh' },
-                        { id: 'single', label: 'Tambah 1' },
-                        { id: 'bulk', label: 'Tempel Banyak' },
+                        { id: 'single', label: 'Tambah 1 Ulasan' },
+                        { id: 'bulk', label: 'Tempel Banyak Ulasan' },
                     ]"
                     :key="tab.id"
                     type="button"
@@ -78,33 +77,8 @@ const submitImport = () => {
                 </button>
             </div>
 
-            <!-- Sample Tab -->
-            <div v-if="importTab === 'sample'" class="mt-5">
-                <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950">
-                    Memuat <strong>8 contoh ulasan Google realistis</strong> (kombinasi bintang 1–5) dan langsung membuat <strong>Rangkuman Keluh Kesah</strong> agar Anda bisa melihat contoh tampilannya.
-                </div>
-                <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <button
-                        type="button"
-                        @click="emit('close')"
-                        class="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                    >
-                        Batal
-                    </button>
-                    <button
-                        type="button"
-                        @click="submitImport"
-                        :disabled="importForm.processing"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-                    >
-                        <Sparkles class="h-3.5 w-3.5" />
-                        {{ importForm.processing ? 'Memuat...' : 'Muat Data Contoh' }}
-                    </button>
-                </div>
-            </div>
-
             <!-- Single Review Tab -->
-            <form v-else-if="importTab === 'single'" @submit.prevent="submitImport" class="mt-4 space-y-3.5">
+            <form v-if="importTab === 'single'" @submit.prevent="submitImport" class="mt-4 space-y-3.5">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-stone-700">Nama Pelanggan</label>

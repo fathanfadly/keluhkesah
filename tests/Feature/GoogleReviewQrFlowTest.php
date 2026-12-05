@@ -65,14 +65,25 @@ class GoogleReviewQrFlowTest extends TestCase
         $this->get(route('businesses.qr.download', ['business' => $business, 'format' => 'svg']))
             ->assertForbidden();
 
-        // Customer creates checkout invoice & completes payment
+        // Customer creates checkout invoice & completes payment via signed webhook (no testing simulation route)
+        config()->set('sales.payment.webhook_secret', 'test-webhook-secret');
+
         $this->post(route('businesses.checkout', $business), [
             'plan_code' => 'digital_pdf',
         ])->assertRedirect(route('businesses.qr', $business));
 
         $order = $business->orders()->latest()->firstOrFail();
-        $this->post(route('orders.simulate-paid', $order))
-            ->assertRedirect(route('businesses.qr', $business));
+        $payload = json_encode([
+            'order_number' => $order->order_number,
+            'status' => 'paid',
+            'payment_method' => 'midtrans_qris',
+            'external_ref' => 'MID-TEST-001',
+        ], JSON_THROW_ON_ERROR);
+        $signature = hash_hmac('sha256', $payload, 'test-webhook-secret');
+
+        $this->postJson(route('webhooks.payment'), json_decode($payload, true), [
+            'X-Webhook-Signature' => $signature,
+        ])->assertOk()->assertJson(['ok' => true, 'unlocked' => true]);
 
         $business->refresh();
         $this->assertTrue($business->isUnlocked());
@@ -129,9 +140,12 @@ class GoogleReviewQrFlowTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Preview mode must NOT increment scan count
-        $this->get('/r/klinik-sehat-sentosa?preview=1')->assertStatus(200);
+        // Owner preview mode must NOT increment scan count
+        $this->actingAs($owner)
+            ->get('/r/klinik-sehat-sentosa?preview=1')
+            ->assertStatus(200);
         $this->assertSame(0, $business->fresh()->scans_count);
+        auth()->logout();
 
         // Real scan increments scan count and creates QrScan record
         $this->get('/r/klinik-sehat-sentosa')->assertStatus(200);

@@ -43,13 +43,13 @@ const props = defineProps({
     salesPlans: { type: Array, default: () => [] },
     paymentDriver: { type: String, default: 'manual' },
     manualPayment: { type: Object, default: () => ({}) },
-    canSimulateWebhook: { type: Boolean, default: false },
     latestOrder: { type: Object, default: null },
     physicalOrder: { type: Object, default: null },
 });
 
 const page = usePage();
 const isStaff = computed(() => Boolean(page.props.auth?.user?.is_staff));
+const isDemo = computed(() => Boolean(page.props.auth?.user?.is_demo));
 const remainingQuota = computed(() => Number(page.props.auth?.user?.digital_qr_quota || 0));
 
 const formatRupiah = (amount) =>
@@ -89,7 +89,7 @@ const manualConfirmForm = useForm({
     payment_proof_note: props.latestOrder?.payment_proof_note || '',
 });
 
-const simulatingPaid = ref(false);
+const exitingDemo = ref(false);
 const activatingQuota = ref(false);
 const checkingPayment = ref(false);
 const copiedResi = ref(false);
@@ -110,14 +110,32 @@ const scrollToCheckout = () => {
     }
 };
 
+const exitDemoToRegister = () => {
+    if (exitingDemo.value) return;
+    exitingDemo.value = true;
+    router.post(
+        '/demo/exit-to-register',
+        {},
+        {
+            onFinish: () => {
+                exitingDemo.value = false;
+            },
+        },
+    );
+};
+
 const submitCheckout = () => {
+    if (isDemo.value) {
+        exitDemoToRegister();
+        return;
+    }
     checkoutForm.post(`/businesses/${props.business.id}/checkout`, {
         preserveScroll: true,
     });
 };
 
 const activateWithQuota = () => {
-    if (activatingQuota.value) return;
+    if (isDemo.value || activatingQuota.value) return;
     activatingQuota.value = true;
     router.post(
         `/businesses/${props.business.id}/activate-with-quota`,
@@ -151,21 +169,6 @@ const submitManualConfirm = () => {
     manualConfirmForm.post(`/orders/${props.latestOrder.id}/confirm-manual`, {
         preserveScroll: true,
     });
-};
-
-const simulateOrderPaid = () => {
-    if (!props.latestOrder || simulatingPaid.value) return;
-    simulatingPaid.value = true;
-    router.post(
-        `/orders/${props.latestOrder.id}/simulate-paid`,
-        {},
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                simulatingPaid.value = false;
-            },
-        },
-    );
 };
 
 const copyResi = async () => {
@@ -262,7 +265,9 @@ const activeQrSvg = computed(() =>
 );
 
 const cleanDisplayUrl = computed(() =>
-    (props.business.public_review_url || '').replace(/^https?:\/\//, ''),
+    props.business.is_unlocked && props.business.public_review_url
+        ? props.business.public_review_url.replace(/^https?:\/\//, '')
+        : 'keluhkesah.my.id/r/•••••• (terkunci)',
 );
 
 const customOverlayStyle = computed(() => {
@@ -324,6 +329,10 @@ const removeBackground = () => {
 };
 
 const copyPublicUrl = async () => {
+    if (!props.business.is_unlocked || !props.business.public_review_url) {
+        scrollToCheckout();
+        return;
+    }
     try {
         await navigator.clipboard.writeText(props.business.public_review_url);
         copied.value = true;
@@ -439,13 +448,21 @@ const printStand = () => {
                         v-if="!business.is_unlocked"
                         class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
                         :class="
-                            business.payment_status === 'pending_verification'
-                                ? 'bg-sky-50 text-sky-700'
-                                : 'bg-amber-100 text-amber-800'
+                            isDemo
+                                ? 'bg-amber-100 text-amber-900'
+                                : business.payment_status === 'pending_verification'
+                                  ? 'bg-sky-50 text-sky-700'
+                                  : 'bg-amber-100 text-amber-800'
                         "
                     >
                         <Lock class="h-3 w-3" />
-                        {{ business.payment_status === 'pending_verification' ? 'Menunggu Verifikasi' : 'Belum Diaktifkan' }}
+                        {{
+                            isDemo
+                                ? 'Mode Demo (QR Terkunci)'
+                                : business.payment_status === 'pending_verification'
+                                  ? 'Menunggu Verifikasi'
+                                  : 'Belum Diaktifkan'
+                        }}
                     </span>
                     <span
                         v-else
@@ -480,7 +497,7 @@ const printStand = () => {
                     Edit Usaha
                 </Link>
                 <a
-                    :href="`${business.public_review_url}?preview=1`"
+                    :href="business.is_unlocked ? business.public_review_url : business.preview_review_url"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 sm:flex-none"
@@ -737,7 +754,7 @@ const printStand = () => {
                         </div>
                     </div>
 
-                    <!-- WATERMARK OVERLAY WHEN UNPAID -->
+                    <!-- WATERMARK OVERLAY WHEN UNPAID OR DEMO -->
                     <div
                         v-if="!business.is_unlocked"
                         @click="scrollToCheckout"
@@ -746,10 +763,14 @@ const printStand = () => {
                         <div class="-rotate-12 rounded-2xl border-2 border-amber-300 bg-stone-950/90 px-5 py-3 text-center shadow-2xl">
                             <div class="flex items-center justify-center gap-1.5 text-xs font-extrabold tracking-widest text-amber-300 uppercase">
                                 <Lock class="h-3.5 w-3.5" />
-                                Preview — Belum Aktif
+                                {{ isDemo ? 'Mode Demo — QR Terkunci' : 'Preview — Belum Aktif' }}
                             </div>
                             <p class="mt-1 text-[11px] font-medium text-stone-200">
-                                Klik untuk mengaktifkan QR & buka unduhan HD
+                                {{
+                                    isDemo
+                                        ? 'Buat akun permanen & pilih paket untuk aktifkan QR asli'
+                                        : 'Klik untuk mengaktifkan QR & buka unduhan HD'
+                                }}
                             </p>
                         </div>
                     </div>
@@ -758,9 +779,59 @@ const printStand = () => {
 
             <!-- Right: Checkout (if unpaid), Background Uploader, Template Picker, Downloads, Links, and Stats -->
             <div class="no-print space-y-6 lg:col-span-7">
+                <!-- Demo Account Restriction Gate -->
+                <section
+                    v-if="isDemo"
+                    id="checkout-section"
+                    class="overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-stone-50 p-5 shadow-sm sm:p-6"
+                >
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-900 text-amber-100 shadow-xs">
+                            <Lock class="h-5 w-5" />
+                        </div>
+                        <div>
+                            <div class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                                Sesi Demo Pribadi • Tidak Dapat Digunakan untuk Produksi
+                            </div>
+                            <h2 class="mt-1.5 text-lg font-extrabold text-stone-950">
+                                QR Code &amp; Unduhan Terkunci di Akun Demo
+                            </h2>
+                            <p class="mt-1 text-xs leading-relaxed text-stone-600">
+                                Akun demo ini terisolasi khusus untuk Anda mencoba tampilan dashboard, preview halaman review, dan desain stand. Data demo akan terhapus otomatis. Untuk mendapatkan <strong>QR Code aktif permanen</strong>, <strong>PDF siap cetak</strong>, atau memesan <strong>Stand Akrilik + NFC</strong>, silakan buat akun permanen terlebih dahulu.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div
+                            v-for="plan in salesPlans"
+                            :key="plan.code"
+                            class="rounded-xl border border-stone-200 bg-white/90 p-3.5"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold text-stone-900">{{ plan.name }}</span>
+                                <span class="font-mono text-sm font-extrabold text-emerald-800">{{ formatRupiah(plan.price) }}</span>
+                            </div>
+                            <p class="mt-1 text-[11px] leading-relaxed text-stone-600">{{ plan.description }}</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-5 flex flex-wrap items-center gap-3">
+                        <button
+                            type="button"
+                            :disabled="exitingDemo"
+                            @click="exitDemoToRegister"
+                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-900 disabled:opacity-60"
+                        >
+                            <Sparkles class="h-4 w-4" />
+                            {{ exitingDemo ? 'Mengalihkan...' : 'Buat Akun Permanen & Pilih Paket →' }}
+                        </button>
+                    </div>
+                </section>
+
                 <!-- Web Self-Service Paywall & Activation Card (or Physical Upgrade Form) -->
                 <section
-                    v-if="!business.is_unlocked || showPhysicalUpsellForm"
+                    v-else-if="!business.is_unlocked || showPhysicalUpsellForm"
                     id="checkout-section"
                     class="overflow-hidden rounded-2xl border-2 border-emerald-800/20 bg-gradient-to-br from-emerald-50/80 via-white to-stone-50 p-5 shadow-sm sm:p-6"
                 >
@@ -1007,7 +1078,7 @@ const printStand = () => {
                         </div>
                     </form>
 
-                    <!-- Active Invoice / Manual Confirmation / Dev Webhook Simulator -->
+                    <!-- Active Invoice / Manual Confirmation -->
                     <div
                         v-if="latestOrder && latestOrder.status !== 'paid'"
                         class="mt-5 space-y-4 rounded-xl border border-stone-200 bg-white p-4"
@@ -1073,24 +1144,6 @@ const printStand = () => {
                                     {{ manualConfirmForm.errors.payment_proof_note }}
                                 </p>
                             </form>
-                        </div>
-
-                        <!-- Sandbox / Local 1-Click Payment Simulation -->
-                        <div
-                            v-if="canSimulateWebhook"
-                            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5"
-                        >
-                            <span class="text-[11px] font-semibold text-emerald-900">
-                                Mode Testing Lokal: Simulasikan webhook pembayaran lunas otomatis
-                            </span>
-                            <button
-                                type="button"
-                                :disabled="simulatingPaid"
-                                @click="simulateOrderPaid"
-                                class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
-                            >
-                                {{ simulatingPaid ? 'Memproses...' : '⚡ Simulasi Lunas Instan' }}
-                            </button>
                         </div>
                     </div>
                 </section>
@@ -1614,7 +1667,7 @@ const printStand = () => {
                         <label class="text-xs font-bold tracking-wider text-stone-500 uppercase">
                             Link Scan QR (Bisa Dibagikan via WhatsApp / Bio IG)
                         </label>
-                        <div class="mt-1.5 flex items-center gap-2">
+                        <div v-if="business.is_unlocked && business.public_review_url" class="mt-1.5 flex items-center gap-2">
                             <input
                                 :value="business.public_review_url"
                                 readonly
@@ -1628,6 +1681,26 @@ const printStand = () => {
                                 <Check v-if="copied" class="h-3.5 w-3.5 text-emerald-400" />
                                 <Copy v-else class="h-3.5 w-3.5" />
                                 {{ copied ? 'Tersalin!' : 'Salin' }}
+                            </button>
+                        </div>
+                        <div
+                            v-else
+                            class="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900"
+                        >
+                            <span class="inline-flex items-center gap-1.5 font-semibold">
+                                <Lock class="h-3.5 w-3.5 shrink-0" />
+                                {{
+                                    isDemo
+                                        ? 'Link scan publik tidak tersedia di akun demo.'
+                                        : 'Link scan publik akan aktif otomatis setelah aktivasi paket.'
+                                }}
+                            </span>
+                            <button
+                                type="button"
+                                @click="isDemo ? exitDemoToRegister() : scrollToCheckout()"
+                                class="font-bold text-emerald-800 hover:underline"
+                            >
+                                {{ isDemo ? 'Buat Akun Permanen →' : 'Aktifkan Sekarang →' }}
                             </button>
                         </div>
                     </div>

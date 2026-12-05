@@ -121,10 +121,11 @@ class PaymentService
     protected function createMidtransSnapTransaction(Order $order, User $user, array $plan): array
     {
         $serverKey = (string) config('sales.payment.midtrans.server_key');
-        $isProd = (bool) config('sales.payment.midtrans.is_production', false);
-        $endpoint = $isProd
-            ? 'https://app.midtrans.com/snap/v1/transactions'
-            : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+        if (str_starts_with($serverKey, 'SB-')) {
+            throw new RuntimeException('Kunci Midtrans sandbox tidak diperbolehkan. Gunakan kunci Midtrans produksi.');
+        }
+
+        $endpoint = 'https://app.midtrans.com/snap/v1/transactions';
 
         $payload = [
             'transaction_details' => [
@@ -194,12 +195,11 @@ class PaymentService
         }
 
         $serverKey = (string) config('sales.payment.midtrans.server_key');
-        if ($serverKey === '') {
+        if ($serverKey === '' || str_starts_with($serverKey, 'SB-')) {
             return false;
         }
 
-        $isProd = (bool) config('sales.payment.midtrans.is_production', false);
-        $base = $isProd ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+        $base = 'https://api.midtrans.com';
 
         try {
             /** @var Response $response */
@@ -218,8 +218,10 @@ class PaymentService
         $payload = $response->json() ?? [];
         $txStatus = strtolower((string) ($payload['transaction_status'] ?? ''));
         $fraudStatus = strtolower((string) ($payload['fraud_status'] ?? 'accept'));
+        $paidAmount = (int) round((float) ($payload['gross_amount'] ?? 0));
 
-        if ($txStatus === 'settlement' || ($txStatus === 'capture' && $fraudStatus === 'accept')) {
+        if (($txStatus === 'settlement' || ($txStatus === 'capture' && $fraudStatus === 'accept'))
+            && $paidAmount === (int) $order->amount) {
             $order->markAsPaid(
                 paymentMethod: 'midtrans_'.($payload['payment_type'] ?? 'snap'),
                 externalRef: (string) ($payload['transaction_id'] ?? $order->external_ref),

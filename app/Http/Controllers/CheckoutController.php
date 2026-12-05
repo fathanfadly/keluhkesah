@@ -23,6 +23,12 @@ class CheckoutController extends Controller
     ): Response {
         Gate::authorize('update', $business);
 
+        if ($request->user()->isDemo()) {
+            return redirect()
+                ->route('businesses.qr', $business)
+                ->with('error', 'Akun Demo hanya untuk melihat tampilan sistem. Buat akun permanen gratis terlebih dahulu untuk memesan paket & mengaktifkan QR Code.');
+        }
+
         $plans = $paymentService->plans();
         $planCode = (string) $request->input('plan_code', '');
         $selectedPlan = $plans[$planCode] ?? null;
@@ -93,6 +99,12 @@ class CheckoutController extends Controller
     public function activateWithQuota(Request $request, Business $business): RedirectResponse
     {
         Gate::authorize('update', $business);
+
+        if ($request->user()->isDemo()) {
+            return redirect()
+                ->route('businesses.qr', $business)
+                ->with('error', 'Akun Demo tidak dapat mengaktifkan QR Code. Daftar akun permanen terlebih dahulu.');
+        }
 
         if ($business->isUnlocked()) {
             return redirect()
@@ -179,23 +191,6 @@ class CheckoutController extends Controller
         return redirect()
             ->route('businesses.qr', $order->business_id)
             ->with('error', 'Pembayaran belum tercatat lunas di Payment Gateway. Jika baru saja transfer, tunggu 10–30 detik lalu cek ulang.');
-    }
-
-    public function simulatePaid(Request $request, Order $order): RedirectResponse
-    {
-        if (app()->isProduction() && ! $request->user()?->isStaff()) {
-            abort(403);
-        }
-
-        if ((int) $order->user_id !== (int) $request->user()->id && ! $request->user()->isStaff()) {
-            abort(403);
-        }
-
-        $order->markAsPaid('simulated_gateway', 'SIM-'.now()->timestamp);
-
-        return redirect()
-            ->route('businesses.qr', $order->business_id)
-            ->with('success', $this->paidSuccessMessage($order->fresh()));
     }
 
     public function invoice(Request $request, Order $order): InertiaResponse

@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'email', 'password', 'role', 'phone', 'claim_token', 'claim_token_expires_at', 'digital_qr_quota', 'digital_qr_quota_total'])]
+#[Fillable(['name', 'email', 'password', 'role', 'is_demo', 'demo_expires_at', 'phone', 'claim_token', 'claim_token_expires_at', 'digital_qr_quota', 'digital_qr_quota_total'])]
 #[Hidden(['password', 'remember_token', 'claim_token'])]
 class User extends Authenticatable
 {
@@ -37,25 +37,32 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'claim_token_expires_at' => 'datetime',
+            'demo_expires_at' => 'datetime',
+            'is_demo' => 'boolean',
             'password' => 'hashed',
             'digital_qr_quota' => 'integer',
             'digital_qr_quota_total' => 'integer',
         ];
     }
 
+    public function isDemo(): bool
+    {
+        return (bool) $this->is_demo;
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === self::ROLE_ADMIN;
+        return ! $this->isDemo() && $this->role === self::ROLE_ADMIN;
     }
 
     public function isStaff(): bool
     {
-        return in_array($this->role, [self::ROLE_ADMIN, self::ROLE_SALES], true);
+        return ! $this->isDemo() && in_array($this->role, [self::ROLE_ADMIN, self::ROLE_SALES], true);
     }
 
     public function hasDigitalQuota(): bool
     {
-        return (int) $this->digital_qr_quota > 0;
+        return ! $this->isDemo() && (int) $this->digital_qr_quota > 0;
     }
 
     public function consumeDigitalQuota(int $units = 1): bool

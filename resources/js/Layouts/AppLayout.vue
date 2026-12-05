@@ -21,6 +21,7 @@ import {
 const page = usePage();
 const user = computed(() => page.props.auth?.user);
 const isStaff = computed(() => Boolean(user.value?.is_staff));
+const isDemo = computed(() => Boolean(user.value?.is_demo));
 const flashSuccess = computed(() => page.props.flash?.success);
 const flashError = computed(() => page.props.flash?.error);
 
@@ -65,10 +66,38 @@ const isNavActive = (item) => {
 const logout = () => {
     router.post('/logout');
 };
+
+const exitDemoToRegister = () => {
+    router.post('/demo/exit-to-register');
+};
 </script>
 
 <template>
     <div class="min-h-screen bg-[#FAFAF8] text-stone-900">
+        <!-- Isolated Demo Mode Top Notice Bar -->
+        <div
+            v-if="isDemo"
+            class="no-print border-b border-amber-300/80 bg-[#061912] px-4 py-2.5 text-xs text-[#EFE7D6] sm:px-6"
+        >
+            <div class="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-stone-950 uppercase">
+                        Mode Demo Pribadi
+                    </span>
+                    <span class="text-emerald-100/90">
+                        Ruang coba khusus untuk Anda (terhapus otomatis 24 jam). Unduhan PDF &amp; QR aktif hanya tersedia untuk akun permanen berbayar.
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    @click="exitDemoToRegister"
+                    class="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#EFE7D6] px-3 py-1.5 text-[11px] font-extrabold text-[#061912] transition-colors hover:bg-white"
+                >
+                    Buat Akun Permanen &amp; Aktifkan QR →
+                </button>
+            </div>
+        </div>
+
         <!-- Top Navigation (Clearly separated for Admin vs Customer) -->
         <header class="no-print sticky top-0 z-30 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
             <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -86,9 +115,15 @@ const logout = () => {
                                 >
                                     Admin
                                 </span>
+                                <span
+                                    v-else-if="isDemo"
+                                    class="rounded-md bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-amber-900 uppercase ring-1 ring-amber-300"
+                                >
+                                    Demo
+                                </span>
                             </div>
                             <span class="text-[11px] font-medium whitespace-nowrap text-stone-500">
-                                {{ isStaff ? 'Panel Operasional & Data' : 'Dashboard Usaha' }}
+                                {{ isStaff ? 'Panel Operasional & Data' : isDemo ? 'Pratinjau Mode Demo' : 'Dashboard Usaha' }}
                             </span>
                         </div>
                     </Link>
