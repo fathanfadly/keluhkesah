@@ -11,14 +11,18 @@ use RuntimeException;
 
 class PaymentService
 {
+    public function __construct(
+        protected SiteConfigService $siteConfig,
+    ) {}
+
     /**
-     * Return all configured self-service plans.
+     * Return all active configured self-service plans from DB (with config fallback).
      *
      * @return array<string, array<string, mixed>>
      */
     public function plans(): array
     {
-        return config('sales.plans', []);
+        return $this->siteConfig->activePlans();
     }
 
     /**
@@ -40,10 +44,10 @@ class PaymentService
         }
 
         $amount = (int) $plan['price'];
-        $quotaGranted = (int) ($plan['quota'] ?? 0);
+        $quotaGranted = (int) ($plan['quota'] ?? 1);
         $fulfillmentType = (string) ($plan['fulfillment_type'] ?? Order::FULFILLMENT_TYPE_DIGITAL);
         $isPhysical = $fulfillmentType === Order::FULFILLMENT_TYPE_PHYSICAL_NFC;
-        $driver = (string) config('sales.payment.driver', 'manual');
+        $driver = $this->siteConfig->paymentDriver();
 
         $existingPending = Order::query()
             ->where('business_id', $business->id)

@@ -109,7 +109,7 @@ class BusinessController extends Controller
                 ->with('error', 'Mode Demo dibatasi maksimal 2 contoh usaha. Buat akun permanen untuk mendaftarkan usaha Anda sendiri.');
         }
 
-        $paywallActive = $user->isDemo() || ((bool) config('sales.web_paywall_enabled', true) && ! $user->isStaff());
+        $paywallActive = $user->isDemo() || (app(\App\Services\SiteConfigService::class)->webPaywallEnabled() && ! $user->isStaff());
         $usedQuota = false;
 
         $business = DB::transaction(function () use ($user, $data, $logoPath, $backgroundPath, $paywallActive, &$usedQuota): Business {
@@ -421,9 +421,9 @@ class BusinessController extends Controller
             'qrSvgBranded' => $qrCodeService->generateSvg($qrEncodedUrl, 320, $business->brand_color),
             'pngAvailable' => extension_loaded('imagick'),
             'recentFeedbacks' => $recentFeedbacks,
-            'salesPlans' => array_values(config('sales.plans', [])),
-            'paymentDriver' => (string) config('sales.payment.driver', 'manual'),
-            'manualPayment' => config('sales.payment.manual'),
+            'salesPlans' => array_values(app(\App\Services\SiteConfigService::class)->activePlans()),
+            'paymentDriver' => app(\App\Services\SiteConfigService::class)->paymentDriver(),
+            'manualPayment' => app(\App\Services\SiteConfigService::class)->manualPaymentInfo(),
             'latestOrder' => $serializeOrder($latestOrder),
             'physicalOrder' => $serializeOrder($physicalOrder),
         ]);

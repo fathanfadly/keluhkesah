@@ -2,11 +2,16 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\SiteConfigService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    public function __construct(
+        protected SiteConfigService $siteConfig,
+    ) {}
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -35,9 +40,12 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $site = $this->siteConfig->publicBranding();
+
         return [
             ...parent::share($request),
-            'appName' => config('app.name', 'Keluh Kesah'),
+            'appName' => $site['brand_name'] ?: config('app.name', 'Keluh Kesah'),
+            'site' => $site,
             'auth' => [
                 'user' => $request->user() ? [
                     'id' => $request->user()->id,

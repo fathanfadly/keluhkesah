@@ -63,7 +63,7 @@ class QrBatchController extends Controller
             'cards' => $cards,
             'batches' => $batches,
             'suggestedBatch' => $suggestedBatch,
-            'requireActivationPin' => (bool) config('sales.require_activation_pin', false),
+            'requireActivationPin' => app(\App\Services\SiteConfigService::class)->requireActivationPin(),
             'filters' => [
                 'batch' => $batchFilter,
                 'status' => $statusFilter,
@@ -121,7 +121,7 @@ class QrBatchController extends Controller
         return Inertia::render('Admin/QrCardsPrint', [
             'batch' => $batch,
             'onlyUnclaimed' => $onlyUnclaimed,
-            'requireActivationPin' => (bool) config('sales.require_activation_pin', false),
+            'requireActivationPin' => app(\App\Services\SiteConfigService::class)->requireActivationPin(),
             'cards' => $cards,
         ]);
     }

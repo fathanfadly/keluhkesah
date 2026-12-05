@@ -16,11 +16,15 @@ import {
     MessageSquareWarning,
     ReceiptText,
     ScanLine,
+    SlidersHorizontal,
 } from 'lucide-vue-next';
 
 const page = usePage();
 const user = computed(() => page.props.auth?.user);
+const site = computed(() => page.props.site || {});
+const brandName = computed(() => site.value.brand_name || page.props.appName || 'Keluh Kesah');
 const isStaff = computed(() => Boolean(user.value?.is_staff));
+const isAdmin = computed(() => Boolean(user.value?.is_admin));
 const isDemo = computed(() => Boolean(user.value?.is_demo));
 const flashSuccess = computed(() => page.props.flash?.success);
 const flashError = computed(() => page.props.flash?.error);
@@ -35,12 +39,18 @@ watch([flashSuccess, flashError], () => {
 
 const currentPath = computed(() => page.url.split('?')[0]);
 
-const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-    { href: '/admin/businesses', label: 'Usaha Terinput', icon: Store, exact: false },
-    { href: '/admin/sales', label: 'Penjualan', icon: ReceiptText, exact: false, extraPrefixes: ['/admin/marketplace'] },
-    { href: '/admin/qr-cards', label: 'Stok QR', icon: QrCode, exact: false },
-];
+const adminNavItems = computed(() => {
+    const items = [
+        { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+        { href: '/admin/businesses', label: 'Usaha Terinput', icon: Store, exact: false },
+        { href: '/admin/sales', label: 'Penjualan', icon: ReceiptText, exact: false, extraPrefixes: ['/admin/marketplace'] },
+        { href: '/admin/qr-cards', label: 'Stok QR', icon: QrCode, exact: false },
+    ];
+    if (isAdmin.value) {
+        items.push({ href: '/admin/settings', label: 'Pengaturan', icon: SlidersHorizontal, exact: false });
+    }
+    return items;
+});
 
 const customerNavItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
@@ -48,7 +58,7 @@ const customerNavItems = [
     { href: '/reviews', label: 'Ulasan', icon: MessageSquareWarning, exact: false },
 ];
 
-const navItems = computed(() => (isStaff.value ? adminNavItems : customerNavItems));
+const navItems = computed(() => (isStaff.value ? adminNavItems.value : customerNavItems));
 
 const isNavActive = (item) => {
     if (item.exact) {
@@ -107,7 +117,7 @@ const exitDemoToRegister = () => {
                         <div class="flex flex-col leading-tight">
                             <div class="flex items-center gap-1.5">
                                 <span class="text-[15px] font-extrabold tracking-tight whitespace-nowrap text-stone-950">
-                                    Keluh Kesah
+                                    {{ brandName }}
                                 </span>
                                 <span
                                     v-if="isStaff"

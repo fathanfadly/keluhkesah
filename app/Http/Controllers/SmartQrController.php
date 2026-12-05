@@ -56,8 +56,9 @@ class SmartQrController extends Controller
             return redirect()->route('qr-card.resolve', $card->code);
         }
 
+        $siteConfig = app(\App\Services\SiteConfigService::class);
         $isStaff = (bool) $request->user()?->isStaff();
-        $requirePin = ! $isStaff && (bool) config('sales.require_activation_pin', false);
+        $requirePin = ! $isStaff && $siteConfig->requireActivationPin();
 
         return Inertia::render('Public/QrActivate', [
             'card' => [
@@ -69,7 +70,7 @@ class SmartQrController extends Controller
             'requirePin' => $requirePin,
             'categories' => Business::CATEGORIES,
             'brandColors' => Business::BRAND_COLORS,
-            'defaultPrice' => (int) data_get(config('sales.plans.acrylic_stand'), 'price', 99000),
+            'defaultPrice' => $siteConfig->defaultDoorToDoorPrice(),
         ]);
     }
 
@@ -88,8 +89,9 @@ class SmartQrController extends Controller
                 ->with('error', 'Kartu QR ini sudah diaktifkan sebelumnya.');
         }
 
+        $siteConfig = app(\App\Services\SiteConfigService::class);
         $isStaff = (bool) $request->user()?->isStaff();
-        $requirePin = ! $isStaff && (bool) config('sales.require_activation_pin', false);
+        $requirePin = ! $isStaff && $siteConfig->requireActivationPin();
 
         $validated = $request->validate([
             'activation_pin' => [$requirePin ? 'required' : 'nullable', 'string', 'max:12'],
@@ -141,10 +143,10 @@ class SmartQrController extends Controller
                 'brand_color' => $validated['brand_color'] ?? '#0F766E',
                 'redirect_mode' => $validated['redirect_mode'] ?? 'landing',
                 'channel' => Business::CHANNEL_DOOR_TO_DOOR,
-                'plan_code' => 'acrylic_stand',
+                'plan_code' => 'acrylic_nfc',
                 'amount' => $isStaff && isset($validated['amount'])
                     ? (int) $validated['amount']
-                    : (int) data_get(config('sales.plans.acrylic_stand'), 'price', 99000),
+                    : $siteConfig->defaultDoorToDoorPrice(),
                 'payment_method' => $isStaff ? ($validated['payment_method'] ?? 'cash') : 'offline_prepaid',
             ],
             qrCard: $card,

@@ -26,7 +26,7 @@ class MarketplaceOrderController extends Controller
             'categories' => Business::CATEGORIES,
             'brandColors' => Business::BRAND_COLORS,
             'availableCards' => $availableCards,
-            'defaultPrice' => (int) data_get(config('sales.plans.acrylic_stand'), 'price', 99000),
+            'defaultPrice' => app(\App\Services\SiteConfigService::class)->defaultMarketplacePrice(),
         ]);
     }
 

@@ -81,9 +81,18 @@ const selectedPlanObj = computed(() =>
     (props.salesPlans || []).find((p) => p.code === checkoutForm.plan_code) || null,
 );
 const isPhysicalSelected = computed(
-    () => selectedPlanObj.value?.fulfillment_type === 'physical_nfc' || checkoutForm.plan_code === 'acrylic_nfc',
+    () => selectedPlanObj.value?.fulfillment_type === 'physical_nfc',
 );
 const showPhysicalUpsellForm = ref(false);
+
+watch(showPhysicalUpsellForm, (open) => {
+    if (open && !isPhysicalSelected.value) {
+        const firstPhysical = (props.salesPlans || []).find((p) => p.fulfillment_type === 'physical_nfc');
+        if (firstPhysical) {
+            checkoutForm.plan_code = firstPhysical.code;
+        }
+    }
+});
 
 const manualConfirmForm = useForm({
     payment_proof_note: props.latestOrder?.payment_proof_note || '',
@@ -896,7 +905,7 @@ const printStand = () => {
 
                     <!-- Package Selection -->
                     <form @submit.prevent="submitCheckout" class="mt-5 space-y-4">
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-3">
                             <label
                                 v-for="plan in salesPlans"
                                 :key="plan.code"
@@ -904,7 +913,7 @@ const printStand = () => {
                                 class="relative flex cursor-pointer flex-col justify-between rounded-xl border-2 bg-white p-4 transition-all"
                                 :class="
                                     checkoutForm.plan_code === plan.code
-                                        ? 'border-emerald-700 ring-2 ring-emerald-700/15'
+                                        ? 'border-emerald-700 bg-emerald-50/30 ring-2 ring-emerald-700/15'
                                         : 'border-stone-200 hover:border-stone-300'
                                 "
                             >
@@ -915,22 +924,34 @@ const printStand = () => {
                                     class="sr-only"
                                 />
                                 <div>
-                                    <div class="flex flex-wrap items-center justify-between gap-1.5">
-                                        <span class="text-sm font-extrabold text-stone-950">{{ plan.name }}</span>
-                                        <span
-                                            v-if="plan.badge"
-                                            class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900"
-                                        >
-                                            {{ plan.badge }}
-                                        </span>
+                                    <div class="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="text-sm font-extrabold text-stone-950">{{ plan.name }}</span>
+                                                <span
+                                                    v-if="plan.badge"
+                                                    class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                                    :class="
+                                                        plan.is_highlighted
+                                                            ? 'bg-[#061912] text-[#EFE7D6]'
+                                                            : 'bg-emerald-100 text-emerald-900'
+                                                    "
+                                                >
+                                                    {{ plan.badge }}
+                                                </span>
+                                            </div>
+                                            <p class="mt-1 text-xs leading-relaxed text-stone-600">
+                                                {{ plan.description }}
+                                            </p>
+                                        </div>
+                                        <div class="shrink-0 text-right">
+                                            <div class="font-mono text-xl font-extrabold text-emerald-800">
+                                                {{ formatRupiah(plan.price) }}
+                                            </div>
+                                            <div class="text-[10px] font-semibold text-stone-500">sekali bayar</div>
+                                        </div>
                                     </div>
-                                    <div class="mt-1.5 font-mono text-2xl font-extrabold text-emerald-800">
-                                        {{ formatRupiah(plan.price) }}
-                                    </div>
-                                    <p class="mt-1.5 text-xs leading-relaxed text-stone-600">
-                                        {{ plan.description }}
-                                    </p>
-                                    <ul v-if="plan.features?.length" class="mt-3 space-y-1.5 border-t border-stone-100 pt-2.5">
+                                    <ul v-if="plan.features?.length" class="mt-3 grid grid-cols-1 gap-1.5 border-t border-stone-100 pt-2.5 sm:grid-cols-2">
                                         <li
                                             v-for="(feat, idx) in plan.features"
                                             :key="idx"

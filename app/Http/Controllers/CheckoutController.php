@@ -200,15 +200,15 @@ class CheckoutController extends Controller
         }
 
         $order->load(['user', 'business.activeQrCard', 'qrCard']);
-        $plans = config('sales.plans', []);
-        $plan = $plans[$order->plan_code] ?? null;
+        $planModel = \App\Models\SalesPlan::query()->where('code', $order->plan_code)->first();
+        $fallbackPlan = config('sales.plans.'.$order->plan_code);
 
         return Inertia::render('Orders/Invoice', [
             'order' => [
                 'id' => $order->id,
                 'order_number' => $order->order_number,
                 'plan_code' => $order->plan_code,
-                'plan_name' => $plan['name'] ?? ($order->isPhysicalNfc() ? 'Paket Stand Akrilik + NFC' : 'Paket PDF Siap Print'),
+                'plan_name' => $planModel?->name ?? ($fallbackPlan['name'] ?? ($order->isPhysicalNfc() ? 'Paket Stand Akrilik + NFC' : 'Paket PDF Siap Print')),
                 'amount' => $order->amount,
                 'quantity' => (int) ($order->quantity ?: 1),
                 'quota_granted' => (int) $order->quota_granted,
@@ -239,11 +239,15 @@ class CheckoutController extends Controller
 
     protected function paidSuccessMessage(Order $order): string
     {
-        if ($order->isPhysicalNfc()) {
-            return "Pembayaran {$order->order_number} LUNAS! QR & PDF digital langsung aktif sekarang, dan pesanan Stand Akrilik + NFC Anda masuk antrean cetak & pengiriman.";
-        }
-
         $remaining = (int) ($order->user?->fresh()?->digital_qr_quota ?? 0);
+
+        if ($order->isPhysicalNfc()) {
+            $bonusText = $remaining > 0
+                ? " Anda juga mendapatkan sisa kuota {$remaining} pembuatan barcode usaha tambahan (tanpa akrilik & NFC)."
+                : '';
+
+            return "Pembayaran {$order->order_number} LUNAS! QR & PDF digital langsung aktif sekarang, dan pesanan Stand Akrilik + NFC Anda masuk antrean cetak & pengiriman.{$bonusText}";
+        }
 
         return "Pembayaran {$order->order_number} LUNAS! File PDF siap print terbuka & Anda masih punya sisa kuota {$remaining} pembuatan barcode usaha lagi.";
     }

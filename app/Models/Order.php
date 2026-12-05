@@ -112,7 +112,7 @@ class Order extends Model
     public function isPhysicalNfc(): bool
     {
         return $this->fulfillment_type === self::FULFILLMENT_TYPE_PHYSICAL_NFC
-            || in_array($this->plan_code, ['acrylic_nfc', 'acrylic_stand'], true);
+            || in_array($this->plan_code, ['acrylic_nfc', 'acrylic_nfc_single', 'acrylic_stand'], true);
     }
 
     public function markAsPaid(?string $paymentMethod = null, ?string $externalRef = null): void
@@ -156,10 +156,13 @@ class Order extends Model
                 ])->save();
             }
 
-            // Grant remaining digital barcode quota idempotently (e.g., 5 total -> 1 used by this business + 4 remaining)
+            // Grant remaining digital barcode quota idempotently:
+            // e.g., Paket PDF 5 Usaha (quota=5) -> 1 used now + 4 remaining
+            // e.g., Paket Komplit 3 Usaha (quota=3, physical_nfc) -> 1 used for this physical stand + 2 remaining digital barcode quotas
+            // e.g., Paket Akrilik+NFC Satuan (quota=1, physical_nfc) -> 1 used now + 0 remaining
             $quotaGranted = (int) $locked->quota_granted;
             if ($quotaGranted > 0 && $locked->quota_applied_at === null && $locked->user) {
-                $consumedNow = ($locked->business && ! $businessWasUnlocked) ? 1 : 0;
+                $consumedNow = ($locked->business && (! $businessWasUnlocked || $isPhysical)) ? 1 : 0;
                 $remainingToAdd = max(0, $quotaGranted - $consumedNow);
 
                 User::query()->whereKey($locked->user_id)->increment('digital_qr_quota_total', $quotaGranted);

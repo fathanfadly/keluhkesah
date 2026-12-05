@@ -116,5 +116,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/qr-cards/print', [QrBatchController::class, 'printBatch'])->name('qr-cards.print');
         Route::get('/qr-cards/{qrCard}/svg', [QrBatchController::class, 'svg'])->name('qr-cards.svg');
         Route::patch('/qr-cards/{qrCard}/toggle', [QrBatchController::class, 'toggleStatus'])->name('qr-cards.toggle');
+
+        // Admin Settings & Dynamic Package Manager (No-Code Config)
+        Route::get('/settings', [\App\Http\Controllers\Admin\AdminSettingsController::class, 'index'])->name('settings.index');
+        Route::put('/settings', [\App\Http\Controllers\Admin\AdminSettingsController::class, 'updateSettings'])->name('settings.update');
+        Route::post('/settings/plans', [\App\Http\Controllers\Admin\AdminSettingsController::class, 'storePlan'])->name('settings.plans.store');
+        Route::put('/settings/plans/{plan}', [\App\Http\Controllers\Admin\AdminSettingsController::class, 'updatePlan'])->name('settings.plans.update');
+        Route::delete('/settings/plans/{plan}', [\App\Http\Controllers\Admin\AdminSettingsController::class, 'destroyPlan'])->name('settings.plans.destroy');
     });
 });

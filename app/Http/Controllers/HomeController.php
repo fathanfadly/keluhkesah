@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Business;
 use App\Services\QrCodeService;
+use App\Services\SiteConfigService;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class HomeController extends Controller
 {
-    public function __invoke(QrCodeService $qrCodeService): Response
+    public function __invoke(QrCodeService $qrCodeService, SiteConfigService $siteConfig): Response
     {
         $showcaseUrl = route('public.review.demo');
 
@@ -22,7 +22,7 @@ class HomeController extends Controller
                 'brand_color' => '#065F46',
             ],
             'demoQrSvg' => $qrCodeService->generateSvg($showcaseUrl, 220, '#111827'),
-            'salesPlans' => array_values(config('sales.plans', [])),
+            'salesPlans' => array_values($siteConfig->activePlans()),
         ]);
     }
 }
