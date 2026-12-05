@@ -2,7 +2,6 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import {
-    QrCode,
     Star,
     ArrowRight,
     Store,
@@ -13,6 +12,7 @@ import {
     ExternalLink,
 } from 'lucide-vue-next';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     demoBusiness: { type: Object, default: null },
@@ -32,9 +32,7 @@ const isStaff = computed(() => Boolean(page.props.auth?.user?.is_staff));
         <header class="sticky top-0 z-30 border-b border-stone-200/70 bg-[#FAFAF8]/90 backdrop-blur-md">
             <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
                 <Link href="/" class="flex shrink-0 items-center gap-2 sm:gap-2.5">
-                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
-                        <QrCode class="h-5 w-5" />
-                    </div>
+                    <BrandLogo size-class="h-9 w-9" />
                     <span class="text-base font-extrabold tracking-tight whitespace-nowrap text-stone-900 sm:text-lg">Keluh Kesah</span>
                 </Link>
 
@@ -218,7 +216,7 @@ const isStaff = computed(() => Boolean(page.props.auth?.user?.is_staff));
         <footer class="border-t border-stone-200/80 bg-[#FAFAF8] py-8">
             <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-stone-500 sm:flex-row sm:px-6">
                 <div class="flex items-center gap-2 font-semibold text-stone-700">
-                    <QrCode class="h-4 w-4 text-emerald-700" />
+                    <BrandLogo size-class="h-5 w-5" />
                     <span>Keluh Kesah — Platform QR Ulasan & Suara Pelanggan</span>
                 </div>
                 <div>keluhkesah.my.id</div>

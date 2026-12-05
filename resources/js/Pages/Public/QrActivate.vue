@@ -2,7 +2,6 @@
 import { ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
-    QrCode,
     ShieldCheck,
     Store,
     User,
@@ -13,6 +12,7 @@ import {
     ChevronUp,
     SlidersHorizontal,
 } from 'lucide-vue-next';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     card: { type: Object, required: true },
@@ -54,9 +54,7 @@ const submit = () => {
             <!-- Compact Brand Header -->
             <div class="mb-5 flex flex-col items-center text-center">
                 <Link href="/" class="inline-flex items-center gap-2">
-                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
-                        <QrCode class="h-5 w-5" />
-                    </div>
+                    <BrandLogo size-class="h-9 w-9" />
                     <span class="text-lg font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
                 </Link>
 

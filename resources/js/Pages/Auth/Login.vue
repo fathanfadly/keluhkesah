@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { QrCode, ArrowRight, Sparkles } from 'lucide-vue-next';
+import { ArrowRight, Sparkles } from 'lucide-vue-next';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const form = useForm({
     email: '',
@@ -27,9 +28,7 @@ const submit = () => {
         <div class="w-full max-w-md">
             <div class="mb-7 text-center">
                 <Link href="/" class="inline-flex items-center gap-2.5">
-                    <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm">
-                        <QrCode class="h-6 w-6" />
-                    </div>
+                    <BrandLogo size-class="h-11 w-11" />
                     <span class="text-2xl font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
                 </Link>
                 <h1 class="mt-5 text-2xl font-extrabold text-stone-950">Masuk ke Dashboard Usaha</h1>

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import QrScannerModal from '@/Components/QrScannerModal.vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 import {
     LayoutDashboard,
     Store,
@@ -73,12 +74,7 @@ const logout = () => {
             <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
                 <div class="flex min-w-0 items-center gap-6">
                     <Link :href="isStaff ? '/admin' : '/dashboard'" class="group flex shrink-0 items-center gap-2.5">
-                        <div
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs transition-transform group-hover:scale-105"
-                            :class="isStaff ? 'bg-stone-900' : 'bg-emerald-700'"
-                        >
-                            <QrCode class="h-5 w-5" :class="isStaff ? 'text-emerald-400' : 'text-white'" />
-                        </div>
+                        <BrandLogo size-class="h-9 w-9 transition-transform group-hover:scale-105" />
                         <div class="flex flex-col leading-tight">
                             <div class="flex items-center gap-1.5">
                                 <span class="text-[15px] font-extrabold tracking-tight whitespace-nowrap text-stone-950">
