@@ -15,8 +15,8 @@ defineProps({
         :class="['shrink-0 shadow-xs', sizeClass]"
         aria-hidden="true"
     >
-        <rect width="100" height="100" rx="22" fill="#061912" />
-        <g fill="#EFE7D6">
+        <rect width="100" height="100" rx="22" fill="#475569" />
+        <g fill="#FFFFFF">
             <path
                 d="M 41.00 26.50 L 51.47 26.50 L 29.38 48.59 Q 27.97 50.00 29.38 51.41 L 49.50 71.53 L 55.53 65.51 L 60.76 70.74 L 58.00 73.50 L 41.00 73.50 L 21.39 53.89 Q 17.50 50.00 21.39 46.11 Z"
             />

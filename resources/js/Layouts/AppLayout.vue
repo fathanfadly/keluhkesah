@@ -139,25 +139,25 @@ const exitDemoToRegister = () => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-[#FAFAF8] text-stone-900">
+    <div class="min-h-screen bg-[#F8F9FB] text-stone-900">
         <!-- Isolated Demo Mode Top Notice Bar -->
         <div
             v-if="isDemo"
-            class="no-print border-b border-amber-300/70 bg-[#061912] px-4 py-2 text-xs text-[#EFE7D6] sm:px-6"
+            class="no-print border-b border-stone-300 bg-[#475569] px-4 py-2 text-xs text-stone-100 sm:px-6"
         >
             <div class="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-stone-950 uppercase">
+                    <span class="rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold tracking-wider text-stone-800 uppercase">
                         Mode Demo Pribadi
                     </span>
-                    <span class="text-emerald-100/90">
+                    <span class="text-stone-100/95">
                         Ruang coba khusus Anda (terhapus otomatis 24 jam). Unduhan PDF &amp; QR aktif hanya untuk akun permanen berbayar.
                     </span>
                 </div>
                 <button
                     type="button"
                     @click="exitDemoToRegister"
-                    class="inline-flex shrink-0 items-center justify-center rounded-full bg-[#EFE7D6] px-3.5 py-1 text-[11px] font-extrabold text-[#061912] transition-colors hover:bg-white"
+                    class="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-stone-800 transition-colors hover:bg-stone-100"
                 >
                     Buat Akun Permanen →
                 </button>
@@ -171,18 +171,18 @@ const exitDemoToRegister = () => {
                 <Link :href="isStaff ? '/admin' : '/dashboard'" class="group flex shrink-0 items-center gap-2.5">
                     <BrandLogo size-class="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
                     <div class="flex items-center gap-2">
-                        <span class="text-[15px] font-extrabold tracking-tight whitespace-nowrap text-stone-950">
+                        <span class="text-[15px] font-bold tracking-tight whitespace-nowrap text-stone-950">
                             {{ brandName }}
                         </span>
                         <span
                             v-if="isStaff"
-                            class="rounded-full bg-[#061912] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#EFE7D6] uppercase"
+                            class="rounded-full bg-[#475569] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white uppercase"
                         >
                             {{ isAdmin ? 'Admin' : 'Staff' }}
                         </span>
                         <span
                             v-else-if="isDemo"
-                            class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-900 uppercase ring-1 ring-amber-300/80"
+                            class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-amber-900 uppercase ring-1 ring-amber-300/80"
                         >
                             Demo
                         </span>
@@ -192,7 +192,7 @@ const exitDemoToRegister = () => {
                 <!-- Center: Balanced Segmented Nav Pill (Desktop) -->
                 <nav
                     aria-label="Navigasi utama"
-                    class="hidden items-center gap-0.5 rounded-full border border-stone-200/80 bg-stone-100/75 p-1 lg:flex"
+                    class="hidden items-center gap-0.5 rounded-full border border-stone-200/80 bg-stone-100/80 p-1 lg:flex"
                 >
                     <Link
                         v-for="item in navItems"
@@ -202,9 +202,9 @@ const exitDemoToRegister = () => {
                         :class="
                             isNavActive(item)
                                 ? isStaff
-                                    ? 'bg-[#061912] font-semibold text-white shadow-xs'
-                                    : 'bg-white font-semibold text-emerald-800 shadow-xs ring-1 ring-stone-200/80'
-                                : 'text-stone-600 hover:bg-white/75 hover:text-stone-950'
+                                    ? 'bg-[#475569] font-semibold text-white shadow-xs'
+                                    : 'bg-white font-semibold text-stone-950 shadow-xs ring-1 ring-stone-200/90'
+                                : 'text-stone-600 hover:bg-white/80 hover:text-stone-950'
                         "
                     >
                         <component
@@ -213,8 +213,8 @@ const exitDemoToRegister = () => {
                             :class="
                                 isNavActive(item)
                                     ? isStaff
-                                        ? 'text-emerald-400'
-                                        : 'text-emerald-600'
+                                        ? 'text-stone-200'
+                                        : 'text-stone-700'
                                     : 'text-stone-400'
                             "
                         />
@@ -228,7 +228,7 @@ const exitDemoToRegister = () => {
                         v-if="isStaff"
                         type="button"
                         @click="showScannerModal = true"
-                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 text-xs font-bold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-emerald-800"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-emerald-800"
                     >
                         <ScanLine class="h-3.5 w-3.5 shrink-0" />
                         <span>Scan QR</span>
@@ -237,7 +237,7 @@ const exitDemoToRegister = () => {
                     <Link
                         v-else
                         href="/businesses/create"
-                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 text-xs font-bold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-emerald-800"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-emerald-800"
                     >
                         <Plus class="h-3.5 w-3.5 shrink-0" />
                         <span>Usaha Baru</span>
@@ -250,14 +250,14 @@ const exitDemoToRegister = () => {
                             @click="userMenuOpen = !userMenuOpen"
                             :aria-expanded="userMenuOpen"
                             aria-haspopup="menu"
-                            class="inline-flex h-9 items-center gap-2 rounded-full border border-stone-200/90 bg-white pr-2.5 pl-1.5 text-xs font-semibold text-stone-800 transition-colors hover:border-stone-300 hover:bg-stone-50"
+                            class="inline-flex h-9 items-center gap-2 rounded-full border border-stone-200/90 bg-white pr-2.5 pl-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-50"
                         >
                             <span
-                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold"
+                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
                                 :class="
                                     isStaff
-                                        ? 'bg-[#061912] text-[#EFE7D6]'
-                                        : 'bg-emerald-100 text-emerald-800'
+                                        ? 'bg-[#475569] text-white'
+                                        : 'bg-stone-200 text-stone-700'
                                 "
                             >
                                 {{ userInitials }}
@@ -288,13 +288,13 @@ const exitDemoToRegister = () => {
                                     <div class="truncate text-xs font-bold text-stone-950">{{ user?.name }}</div>
                                     <div class="mt-0.5 truncate text-[11px] text-stone-500">{{ user?.email }}</div>
                                     <span
-                                        class="mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                        class="mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold"
                                         :class="
                                             isStaff
-                                                ? 'bg-[#061912] text-[#EFE7D6]'
+                                                ? 'bg-[#475569] text-white'
                                                 : isDemo
                                                   ? 'bg-amber-100 text-amber-900'
-                                                  : 'bg-emerald-100 text-emerald-800'
+                                                  : 'bg-stone-200 text-stone-700'
                                         "
                                     >
                                         {{ roleLabel }}
@@ -333,7 +333,7 @@ const exitDemoToRegister = () => {
                         v-if="isStaff"
                         type="button"
                         @click="showScannerModal = true"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-700 px-3 text-xs font-bold text-white shadow-xs"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-700 px-3 text-xs font-semibold text-white shadow-xs"
                     >
                         <ScanLine class="h-3.5 w-3.5" />
                         <span>Scan QR</span>
@@ -342,7 +342,7 @@ const exitDemoToRegister = () => {
                     <Link
                         v-else
                         href="/businesses/create"
-                        class="inline-flex h-9 items-center gap-1 rounded-full bg-emerald-700 px-3 text-xs font-bold text-white shadow-xs"
+                        class="inline-flex h-9 items-center gap-1 rounded-full bg-emerald-700 px-3 text-xs font-semibold text-white shadow-xs"
                     >
                         <Plus class="h-3.5 w-3.5" />
                         <span>Usaha</span>
@@ -366,8 +366,8 @@ const exitDemoToRegister = () => {
                 <!-- Profile summary -->
                 <div class="mb-3 flex items-center gap-3 rounded-xl border border-stone-200/70 bg-stone-50/80 px-3 py-2.5">
                     <span
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
-                        :class="isStaff ? 'bg-[#061912] text-[#EFE7D6]' : 'bg-emerald-100 text-emerald-800'"
+                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                        :class="isStaff ? 'bg-[#475569] text-white' : 'bg-stone-200 text-stone-700'"
                     >
                         {{ userInitials }}
                     </span>
@@ -376,8 +376,8 @@ const exitDemoToRegister = () => {
                         <div class="truncate text-[11px] text-stone-500">{{ user?.email }}</div>
                     </div>
                     <span
-                        class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                        :class="isStaff ? 'bg-[#061912] text-[#EFE7D6]' : 'bg-emerald-100 text-emerald-800'"
+                        class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        :class="isStaff ? 'bg-[#475569] text-white' : 'bg-stone-200 text-stone-700'"
                     >
                         {{ isAdmin ? 'Admin' : isStaff ? 'Staff' : isDemo ? 'Demo' : 'User' }}
                     </span>
@@ -394,15 +394,15 @@ const exitDemoToRegister = () => {
                         :class="
                             isNavActive(item)
                                 ? isStaff
-                                    ? 'bg-[#061912] font-semibold text-white'
-                                    : 'bg-emerald-50 font-semibold text-emerald-800'
+                                    ? 'bg-[#475569] font-semibold text-white'
+                                    : 'bg-stone-100 font-semibold text-stone-950'
                                 : 'text-stone-700 hover:bg-stone-100'
                         "
                     >
                         <component
                             :is="item.icon"
                             class="h-4 w-4 shrink-0"
-                            :class="isNavActive(item) && isStaff ? 'text-emerald-400' : ''"
+                            :class="isNavActive(item) && isStaff ? 'text-stone-200' : ''"
                         />
                         <span>{{ item.label }}</span>
                     </Link>

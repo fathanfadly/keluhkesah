@@ -201,7 +201,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
         <!-- Header -->
         <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
-                <div class="inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-3 py-1 text-[11px] font-bold text-[#EFE7D6]">
+                <div class="inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-3 py-1 text-[11px] font-bold text-white">
                     <ShieldCheck class="h-3.5 w-3.5 text-emerald-400" />
                     Kontrol Penuh Tanpa Sentuh Kode
                 </div>
@@ -287,7 +287,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                         !plan.is_active
                             ? 'border-stone-200 opacity-65'
                             : plan.is_highlighted
-                              ? 'border-2 border-[#061912] ring-1 ring-[#061912]/10'
+                              ? 'border-2 border-[#475569] ring-1 ring-[#475569]/15'
                               : 'border-stone-200'
                     "
                 >
@@ -297,7 +297,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
                                 :class="
                                     plan.fulfillment_type === 'physical_nfc'
-                                        ? 'bg-[#061912] text-[#EFE7D6]'
+                                        ? 'bg-[#475569] text-white'
                                         : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
                                 "
                             >

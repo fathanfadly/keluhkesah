@@ -36,7 +36,7 @@ const submit = () => {
 <template>
     <Head title="Masuk" />
 
-    <div class="flex min-h-screen flex-col items-center justify-center bg-[#FAFAF8] px-4 py-12">
+    <div class="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FB] px-4 py-12">
         <div class="w-full max-w-md">
             <div class="mb-7 text-center">
                 <Link href="/" class="inline-flex items-center gap-2.5">
@@ -62,7 +62,7 @@ const submit = () => {
                         type="button"
                         :disabled="startingDemo"
                         @click="startIsolatedDemo"
-                        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#061912] px-3 py-2 text-[11px] font-bold text-[#EFE7D6] transition-colors hover:bg-emerald-950 disabled:opacity-60"
+                        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#475569] px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-emerald-950 disabled:opacity-60"
                     >
                         <Sparkles class="h-3.5 w-3.5 text-emerald-300" />
                         {{ startingDemo ? 'Menyiapkan...' : 'Coba Demo' }}

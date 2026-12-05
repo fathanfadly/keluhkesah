@@ -873,7 +873,7 @@ const printStand = () => {
 
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="flex items-start gap-3">
-                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-[#EFE7D6] shadow-xs">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-xs">
                                 <CreditCard class="h-5 w-5" />
                             </div>
                             <div>
@@ -933,7 +933,7 @@ const printStand = () => {
                                                     class="rounded-full px-2 py-0.5 text-[10px] font-bold"
                                                     :class="
                                                         plan.is_highlighted
-                                                            ? 'bg-[#061912] text-[#EFE7D6]'
+                                                            ? 'bg-[#475569] text-white'
                                                             : 'bg-emerald-100 text-emerald-900'
                                                     "
                                                 >
@@ -1176,7 +1176,7 @@ const printStand = () => {
                 >
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="flex items-start gap-3">
-                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-[#EFE7D6]">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
                                 <Package class="h-5 w-5" />
                             </div>
                             <div>
@@ -1595,7 +1595,7 @@ const printStand = () => {
                             class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
                             :class="
                                 business.is_unlocked
-                                    ? 'bg-[#061912] hover:bg-emerald-950'
+                                    ? 'bg-[#475569] hover:bg-emerald-950'
                                     : 'bg-amber-600 hover:bg-amber-700'
                             "
                         >
