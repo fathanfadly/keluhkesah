@@ -107,9 +107,9 @@ const channelBadgeClass = (ch) => {
                 </Link>
                 <Link
                     href="/admin/qr-cards/print?unclaimed_only=1"
-                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-stone-800"
+                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 text-xs font-semibold text-stone-700 shadow-2xs transition-colors hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950"
                 >
-                    <Printer class="h-4 w-4 shrink-0 text-emerald-400" />
+                    <Printer class="h-4 w-4 shrink-0 text-stone-500" />
                     <span class="hidden sm:inline">Cetak Stok QR</span>
                 </Link>
             </div>
@@ -118,20 +118,20 @@ const channelBadgeClass = (ch) => {
         <!-- Fresh Marketplace Handoff Banner (if redirected from Marketplace creation) -->
         <div
             v-if="handoffSummary"
-            class="mb-6 rounded-2xl border-2 border-emerald-400 bg-emerald-50/80 p-4 shadow-xs sm:p-5"
+            class="mb-6 rounded-2xl border border-green-200 bg-green-50/70 p-4 shadow-2xs sm:p-5"
         >
             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div class="min-w-0">
-                    <div class="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    <div class="inline-flex items-center gap-1.5 rounded-full bg-green-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                         Order {{ handoffSummary.platform }} Siap Dikirim!
                     </div>
-                    <h2 class="mt-1.5 text-lg font-extrabold text-stone-950">
+                    <h2 class="mt-1.5 text-lg font-semibold text-stone-950">
                         {{ handoffSummary.business_name }} ({{ handoffSummary.customer_name }})
                     </h2>
-                    <p class="mt-0.5 text-xs text-stone-700">
-                        Order <span class="font-mono font-bold">{{ handoffSummary.order_number }}</span>
+                    <p class="mt-0.5 text-xs text-stone-600">
+                        Order <span class="font-mono font-semibold text-stone-800">{{ handoffSummary.order_number }}</span>
                         <span v-if="handoffSummary.qr_code">
-                            · Kartu Smart QR <span class="font-mono font-bold">{{ handoffSummary.qr_code }}</span>
+                            · Kartu Smart QR <span class="font-mono font-semibold text-stone-800">{{ handoffSummary.qr_code }}</span>
                         </span>
                     </p>
                 </div>
@@ -139,7 +139,7 @@ const channelBadgeClass = (ch) => {
                 <div class="flex flex-wrap items-center gap-2">
                     <Link
                         :href="`/admin/businesses/${handoffSummary.business_id}/qr`"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 text-xs font-bold text-white hover:bg-stone-800"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 text-xs font-semibold text-white hover:bg-stone-800"
                     >
                         <span>Stand QR</span>
                         <ExternalLink class="h-3.5 w-3.5" />
@@ -149,7 +149,7 @@ const channelBadgeClass = (ch) => {
                         :href="handoffSummary.whatsapp_url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-extrabold text-stone-950 hover:brightness-95"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-semibold text-stone-950 hover:brightness-95"
                     >
                         <MessageCircle class="h-4 w-4" />
                         <span>Kirim via WA</span>
@@ -158,9 +158,9 @@ const channelBadgeClass = (ch) => {
                         v-if="handoffSummary.claim_url"
                         type="button"
                         @click="copyText('banner-claim', handoffSummary.claim_url)"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 text-xs font-bold text-stone-800 hover:bg-stone-50"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                     >
-                        <Check v-if="copiedKey === 'banner-claim'" class="h-3.5 w-3.5 text-emerald-600" />
+                        <Check v-if="copiedKey === 'banner-claim'" class="h-3.5 w-3.5 text-green-600" />
                         <Copy v-else class="h-3.5 w-3.5" />
                         <span>{{ copiedKey === 'banner-claim' ? 'Tersalin!' : 'Salin Link Klaim' }}</span>
                     </button>
@@ -172,15 +172,15 @@ const channelBadgeClass = (ch) => {
         <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
             <Link
                 href="/admin/businesses"
-                class="group rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs transition-all hover:border-emerald-300"
+                class="group rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs transition-all hover:border-stone-300"
             >
-                <div class="flex items-center justify-between text-xs font-bold text-stone-500">
+                <div class="flex items-center justify-between text-xs font-medium text-stone-500">
                     <span>Total Pelanggan</span>
-                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-600">
                         <Users class="h-4 w-4" />
                     </div>
                 </div>
-                <div class="mt-2.5 font-mono text-3xl font-extrabold text-stone-950 tabular-nums">
+                <div class="mt-2.5 text-3xl font-semibold tracking-tight text-stone-950 tabular-nums">
                     {{ stats.total_customers }}
                 </div>
                 <p class="mt-1 text-xs text-stone-500">
@@ -190,19 +190,19 @@ const channelBadgeClass = (ch) => {
 
             <Link
                 href="/admin/businesses"
-                class="group rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs transition-all hover:border-emerald-300"
+                class="group rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs transition-all hover:border-stone-300"
             >
-                <div class="flex items-center justify-between text-xs font-bold text-stone-500">
+                <div class="flex items-center justify-between text-xs font-medium text-stone-500">
                     <span>Usaha Terinput</span>
-                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
                         <Store class="h-4 w-4" />
                     </div>
                 </div>
                 <div class="mt-2.5 flex items-baseline gap-2">
-                    <span class="font-mono text-3xl font-extrabold text-stone-950 tabular-nums">
+                    <span class="text-3xl font-semibold tracking-tight text-stone-950 tabular-nums">
                         {{ stats.total_businesses }}
                     </span>
-                    <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                    <span class="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 ring-1 ring-green-600/15">
                         {{ stats.active_businesses }} aktif
                     </span>
                 </div>

@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="theme-color" content="#475569" />
+        <meta name="theme-color" content="#3F3F46" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
         <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
@@ -12,7 +12,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @inertiaHead
     </head>
-    <body class="bg-[#F8F9FB] text-stone-900 antialiased selection:bg-stone-200 selection:text-stone-950">
+    <body class="bg-[#FAFAFA] text-stone-900 antialiased selection:bg-stone-200 selection:text-stone-950">
         @inertia
     </body>
 </html>

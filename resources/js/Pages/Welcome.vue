@@ -50,10 +50,10 @@ const lowestPlanPrice = computed(() => {
 <template>
     <Head :title="site.brand_tagline || 'QR Ulasan & Keluh Kesah Pelanggan'" />
 
-    <div class="min-h-screen bg-[#F8F9FB] text-stone-900">
+    <div class="min-h-screen bg-[#FAFAFA] text-stone-900">
         <!-- Navbar -->
-        <header class="sticky top-0 z-30 border-b border-stone-200/80 bg-[#F8F9FB]/90 backdrop-blur-md">
-            <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <header class="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FAFAFA]/90 backdrop-blur-md">
+            <div class="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
                 <!-- Left: Brand -->
                 <Link href="/" class="group flex shrink-0 items-center gap-2.5">
                     <BrandLogo size-class="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
@@ -165,7 +165,7 @@ const lowestPlanPrice = computed(() => {
 
         <!-- Hero Section -->
         <section class="relative overflow-hidden pt-10 pb-16 sm:pt-20 sm:pb-28">
-            <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 sm:gap-12 sm:px-6 lg:grid-cols-12">
+            <div class="mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-10 px-4 sm:gap-12 sm:px-6 lg:grid-cols-12">
                 <!-- Left Copy -->
                 <div class="lg:col-span-7">
                     <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-900">
@@ -261,7 +261,7 @@ const lowestPlanPrice = computed(() => {
 
         <!-- How It Works -->
         <section id="cara-kerja" class="scroll-mt-20 border-t border-stone-200/80 bg-white py-20">
-            <div class="mx-auto max-w-6xl px-4 sm:px-6">
+            <div class="mx-auto max-w-[1280px] px-4 sm:px-6">
                 <div class="max-w-2xl">
                     <span class="text-xs font-bold tracking-widest text-emerald-700 uppercase">Alur Kerja</span>
                     <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-stone-950 sm:text-3xl">
@@ -270,7 +270,7 @@ const lowestPlanPrice = computed(() => {
                 </div>
 
                 <div class="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-                    <div class="rounded-2xl border border-stone-200/80 bg-[#F8F9FB] p-6">
+                    <div class="rounded-2xl border border-stone-200/80 bg-[#FAFAFA] p-6">
                         <div class="mb-4 flex items-center justify-between">
                             <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
                                 <Store class="h-5 w-5" />
@@ -283,7 +283,7 @@ const lowestPlanPrice = computed(() => {
                         </p>
                     </div>
 
-                    <div class="rounded-2xl border border-stone-200/80 bg-[#F8F9FB] p-6">
+                    <div class="rounded-2xl border border-stone-200/80 bg-[#FAFAFA] p-6">
                         <div class="mb-4 flex items-center justify-between">
                             <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
                                 <Printer class="h-5 w-5" />
@@ -296,7 +296,7 @@ const lowestPlanPrice = computed(() => {
                         </p>
                     </div>
 
-                    <div class="rounded-2xl border border-stone-200/80 bg-[#F8F9FB] p-6">
+                    <div class="rounded-2xl border border-stone-200/80 bg-[#FAFAFA] p-6">
                         <div class="mb-4 flex items-center justify-between">
                             <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
                                 <BarChart3 class="h-5 w-5" />
@@ -313,8 +313,8 @@ const lowestPlanPrice = computed(() => {
         </section>
 
         <!-- Pricing Packages -->
-        <section id="paket-harga" class="scroll-mt-20 border-t border-stone-200/80 bg-[#F8F9FB] py-20">
-            <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <section id="paket-harga" class="scroll-mt-20 border-t border-stone-200/80 bg-[#FAFAFA] py-20">
+            <div class="mx-auto max-w-[1280px] px-4 sm:px-6">
                 <div class="mx-auto max-w-2xl text-center">
                     <span class="text-xs font-bold tracking-widest text-stone-500 uppercase">Pilihan Paket</span>
                     <h2 class="mt-2 text-2xl font-bold tracking-tight text-stone-950 sm:text-3xl">
@@ -338,7 +338,7 @@ const lowestPlanPrice = computed(() => {
                         class="relative flex flex-col justify-between rounded-3xl p-6 sm:p-7"
                         :class="
                             plan.is_highlighted
-                                ? 'border-2 border-[#475569] bg-[#475569] text-white shadow-xl shadow-stone-400/20'
+                                ? 'border-2 border-[#3F3F46] bg-[#3F3F46] text-white shadow-xl shadow-stone-400/20'
                                 : 'border border-stone-200/90 bg-white text-stone-900 shadow-xs'
                         "
                     >
@@ -360,7 +360,7 @@ const lowestPlanPrice = computed(() => {
                                     class="rounded-full px-3 py-1 text-[11px] font-semibold"
                                     :class="
                                         plan.is_highlighted
-                                            ? 'bg-white text-[#334155]'
+                                            ? 'bg-white text-[#27272A]'
                                             : 'bg-stone-100 text-stone-700 ring-1 ring-stone-200'
                                     "
                                 >
@@ -417,7 +417,7 @@ const lowestPlanPrice = computed(() => {
                             class="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-semibold transition-colors"
                             :class="
                                 plan.is_highlighted
-                                    ? 'bg-white text-[#334155] hover:bg-stone-100'
+                                    ? 'bg-white text-[#27272A] hover:bg-stone-100'
                                     : 'bg-emerald-700 text-white hover:bg-emerald-800'
                             "
                         >
@@ -436,7 +436,7 @@ const lowestPlanPrice = computed(() => {
 
         <!-- Footer -->
         <footer class="border-t border-stone-200/80 bg-white py-8">
-            <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-stone-500 sm:flex-row sm:px-6">
+            <div class="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-3 px-4 text-xs text-stone-500 sm:flex-row sm:px-6">
                 <div class="flex items-center gap-2 font-semibold text-stone-700">
                     <BrandLogo size-class="h-5 w-5" />
                     <span>{{ site.footer_tagline || 'Keluh Kesah — Platform QR Ulasan & Suara Pelanggan' }}</span>

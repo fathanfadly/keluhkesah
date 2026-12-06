@@ -119,7 +119,7 @@ const submitAndContinue = async (goToGoogle) => {
 <template>
     <Head :title="`Review ${business.name}`" />
 
-    <div class="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FB] px-4 py-8">
+    <div class="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-8">
         <!-- Preview Mode Banner -->
         <div
             v-if="isPreview"

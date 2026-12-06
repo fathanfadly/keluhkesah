@@ -37,7 +37,7 @@ const copyText = async (key, value) => {
 <template>
     <Head :title="`Stand QR ${handoff.code} Aktif!`" />
 
-    <div class="min-h-screen bg-[#F8F9FB] px-4 py-6 sm:py-10">
+    <div class="min-h-screen bg-[#FAFAFA] px-4 py-6 sm:py-10">
         <div class="mx-auto w-full max-w-lg space-y-5">
             <div class="flex justify-center">
                 <Link href="/" class="inline-flex items-center gap-2">

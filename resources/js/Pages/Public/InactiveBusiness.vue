@@ -10,7 +10,7 @@ defineProps({
 <template>
     <Head :title="`${businessName} — Tidak Aktif`" />
 
-    <div class="flex min-h-screen items-center justify-center bg-[#F8F9FB] px-4">
+    <div class="flex min-h-screen items-center justify-center bg-[#FAFAFA] px-4">
         <div class="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm">
             <div class="mx-auto flex justify-center">
                 <BrandLogo size-class="h-14 w-14" />

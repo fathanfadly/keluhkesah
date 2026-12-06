@@ -199,62 +199,62 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
 
     <AppLayout>
         <!-- Header -->
-        <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
-                <div class="inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-3 py-1 text-[11px] font-bold text-white">
-                    <ShieldCheck class="h-3.5 w-3.5 text-emerald-400" />
+                <div class="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-[11px] font-medium text-stone-600 ring-1 ring-stone-200/80">
+                    <ShieldCheck class="h-3.5 w-3.5 text-stone-500" />
                     Kontrol Penuh Tanpa Sentuh Kode
                 </div>
-                <h1 class="mt-2.5 text-2xl font-extrabold tracking-tight text-stone-950 sm:text-3xl">
+                <h1 class="mt-2.5 text-2xl font-semibold tracking-tight text-stone-950 sm:text-[26px]">
                     Pengaturan Paket, Pembayaran &amp; Website
                 </h1>
-                <p class="mt-1 text-sm text-stone-600">
+                <p class="mt-1 text-sm text-stone-500">
                     Ubah harga paket, kuota barcode, rekening transfer, mode pembayaran, hingga teks halaman depan secara instan.
                 </p>
             </div>
         </div>
 
         <!-- Tabs -->
-        <div class="mb-6 flex flex-wrap gap-2 border-b border-stone-200 pb-3">
+        <div class="mb-6 inline-flex flex-wrap gap-1 rounded-2xl border border-stone-200/80 bg-stone-100/80 p-1">
             <button
                 type="button"
                 @click="activeTab = 'plans'"
-                class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors"
+                class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all"
                 :class="
                     activeTab === 'plans'
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50'
+                        ? 'bg-white font-semibold text-stone-950 shadow-xs ring-1 ring-stone-200/80'
+                        : 'text-stone-600 hover:bg-white/60 hover:text-stone-900'
                 "
             >
-                <Package class="h-4 w-4" :class="activeTab === 'plans' ? 'text-emerald-400' : ''" />
+                <Package class="h-4 w-4" :class="activeTab === 'plans' ? 'text-stone-800' : 'text-stone-400'" />
                 Paket Harga ({{ activePlansCount }} Aktif)
             </button>
 
             <button
                 type="button"
                 @click="activeTab = 'payment'"
-                class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors"
+                class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all"
                 :class="
                     activeTab === 'payment'
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50'
+                        ? 'bg-white font-semibold text-stone-950 shadow-xs ring-1 ring-stone-200/80'
+                        : 'text-stone-600 hover:bg-white/60 hover:text-stone-900'
                 "
             >
-                <CreditCard class="h-4 w-4" :class="activeTab === 'payment' ? 'text-emerald-400' : ''" />
+                <CreditCard class="h-4 w-4" :class="activeTab === 'payment' ? 'text-stone-800' : 'text-stone-400'" />
                 Pembayaran &amp; Operasional
             </button>
 
             <button
                 type="button"
                 @click="activeTab = 'branding'"
-                class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors"
+                class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all"
                 :class="
                     activeTab === 'branding'
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50'
+                        ? 'bg-white font-semibold text-stone-950 shadow-xs ring-1 ring-stone-200/80'
+                        : 'text-stone-600 hover:bg-white/60 hover:text-stone-900'
                 "
             >
-                <Globe class="h-4 w-4" :class="activeTab === 'branding' ? 'text-emerald-400' : ''" />
+                <Globe class="h-4 w-4" :class="activeTab === 'branding' ? 'text-stone-800' : 'text-stone-400'" />
                 Identitas &amp; Konten Website
             </button>
         </div>
@@ -287,7 +287,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                         !plan.is_active
                             ? 'border-stone-200 opacity-65'
                             : plan.is_highlighted
-                              ? 'border-2 border-[#475569] ring-1 ring-[#475569]/15'
+                              ? 'border-2 border-[#3F3F46] ring-1 ring-[#3F3F46]/15'
                               : 'border-stone-200'
                     "
                 >
@@ -297,7 +297,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
                                 :class="
                                     plan.fulfillment_type === 'physical_nfc'
-                                        ? 'bg-[#475569] text-white'
+                                        ? 'bg-[#3F3F46] text-white'
                                         : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
                                 "
                             >

@@ -20,7 +20,7 @@ const submit = () => {
 <template>
     <Head title="Daftar Akun Usaha" />
 
-    <div class="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FB] px-4 py-12">
+    <div class="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-12">
         <div class="w-full max-w-md">
             <div class="mb-7 text-center">
                 <Link href="/" class="inline-flex items-center gap-2.5">

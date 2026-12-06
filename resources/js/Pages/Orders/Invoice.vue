@@ -39,7 +39,7 @@ const printInvoice = () => {
 <template>
     <Head :title="`Invoice ${order.order_number} — Keluh Kesah`" />
 
-    <div class="min-h-screen bg-[#F8F9FB] px-4 py-8 text-stone-900 sm:px-6">
+    <div class="min-h-screen bg-[#FAFAFA] px-4 py-8 text-stone-900 sm:px-6">
         <div class="mx-auto max-w-2xl">
             <!-- Top Actions (Hidden on Print) -->
             <div class="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -54,7 +54,7 @@ const printInvoice = () => {
                 <button
                     type="button"
                     @click="printInvoice"
-                    class="inline-flex items-center gap-2 rounded-xl bg-[#475569] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-950"
+                    class="inline-flex items-center gap-2 rounded-xl bg-[#3F3F46] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-950"
                 >
                     <Printer class="h-3.5 w-3.5 text-emerald-300" />
                     Cetak / Simpan PDF Invoice
@@ -64,7 +64,7 @@ const printInvoice = () => {
             <!-- Invoice Card -->
             <article class="overflow-hidden rounded-3xl border border-stone-200/90 bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none">
                 <!-- Header Band -->
-                <div class="bg-[#475569] px-6 py-6 text-white sm:px-8">
+                <div class="bg-[#3F3F46] px-6 py-6 text-white sm:px-8">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="flex items-center gap-3">
                             <BrandLogo size-class="h-10 w-10" />
@@ -177,7 +177,7 @@ const printInvoice = () => {
                     <!-- Fulfillment / Delivery Info -->
                     <div
                         v-if="order.is_physical_nfc"
-                        class="rounded-2xl border border-stone-200 bg-[#F8F9FB] p-4"
+                        class="rounded-2xl border border-stone-200 bg-[#FAFAFA] p-4"
                     >
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2 text-xs font-extrabold text-stone-900">

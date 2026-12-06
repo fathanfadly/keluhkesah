@@ -9,36 +9,36 @@
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    /* Clean Soft Neutral Grey Palette (Zero Pitch Black) */
-    --color-stone-50: #f8fafc;
-    --color-stone-100: #f1f5f9;
-    --color-stone-200: #e2e8f0;
-    --color-stone-300: #cbd5e1;
-    --color-stone-400: #94a3b8;
-    --color-stone-500: #64748b;
-    --color-stone-600: #475569;
-    --color-stone-700: #3f4b5b;
-    --color-stone-800: #526071;
-    --color-stone-900: #3f4b5b;
-    --color-stone-950: #2d3748;
+    /* Pure Clean Neutral Grey Palette (Zinc — zero bluish tint, zero pitch black) */
+    --color-stone-50: #fafafa;
+    --color-stone-100: #f4f4f5;
+    --color-stone-200: #e4e4e7;
+    --color-stone-300: #d4d4d8;
+    --color-stone-400: #a1a1aa;
+    --color-stone-500: #71717a;
+    --color-stone-600: #52525b;
+    --color-stone-700: #3f3f46;
+    --color-stone-800: #52525b;
+    --color-stone-900: #3f3f46;
+    --color-stone-950: #27272a;
 
-    /* Clean Soft Slate Grey Primary Accent */
-    --color-emerald-50: #f4f6f9;
-    --color-emerald-100: #e8edf3;
-    --color-emerald-200: #d5dde7;
-    --color-emerald-300: #b6c3d2;
-    --color-emerald-400: #94a3b8;
-    --color-emerald-500: #64748b;
-    --color-emerald-600: #475569;
-    --color-emerald-700: #475569;
-    --color-emerald-800: #334155;
-    --color-emerald-900: #334155;
-    --color-emerald-950: #273242;
+    /* Clean Monochrome Neutral Accent (zero dark black or muddy blue-grey) */
+    --color-emerald-50: #f4f4f5;
+    --color-emerald-100: #e4e4e7;
+    --color-emerald-200: #d4d4d8;
+    --color-emerald-300: #a1a1aa;
+    --color-emerald-400: #71717a;
+    --color-emerald-500: #52525b;
+    --color-emerald-600: #3f3f46;
+    --color-emerald-700: #3f3f46;
+    --color-emerald-800: #52525b;
+    --color-emerald-900: #3f3f46;
+    --color-emerald-950: #27272a;
 }
 
 @layer base {
     html {
-        /* 90% clean proportional UI scale at 100% browser zoom */
+        /* 90% proportional UI scale at 100% browser zoom */
         font-size: 90%;
         scroll-behavior: smooth;
         -webkit-font-smoothing: antialiased;
@@ -50,6 +50,8 @@
         font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
         font-optical-sizing: auto;
         letter-spacing: -0.011em;
+        background-color: #fafafa;
+        color: #27272a;
     }
 
     h1,
@@ -66,7 +68,7 @@
 
     input[type="checkbox"],
     input[type="radio"] {
-        accent-color: #475569;
+        accent-color: #3f3f46;
     }
 }
 
@@ -87,7 +89,7 @@
 
     .print-only-card {
         box-shadow: none !important;
-        border: 1px solid #e2e8f0 !important;
+        border: 1px solid #e4e4e7 !important;
         margin: 0 auto !important;
         break-inside: avoid;
     }

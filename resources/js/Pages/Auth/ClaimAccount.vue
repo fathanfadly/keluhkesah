@@ -23,7 +23,7 @@ const submit = () => {
 <template>
     <Head title="Aktivasi Akun Dashboard — Keluh Kesah" />
 
-    <div class="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FB] px-4 py-8 sm:py-12">
+    <div class="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-8 sm:py-12">
         <div class="w-full max-w-md">
             <div class="mb-6 flex flex-col items-center text-center">
                 <Link href="/" class="inline-flex items-center gap-2.5">

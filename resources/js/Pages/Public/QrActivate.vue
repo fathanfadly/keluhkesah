@@ -49,7 +49,7 @@ const submit = () => {
 <template>
     <Head :title="`Aktivasi Barcode QR ${card.code}`" />
 
-    <div class="min-h-screen bg-[#F8F9FB] px-4 py-6 sm:py-10">
+    <div class="min-h-screen bg-[#FAFAFA] px-4 py-6 sm:py-10">
         <div class="mx-auto w-full max-w-lg">
             <!-- Compact Brand Header -->
             <div class="mb-5 flex flex-col items-center text-center">
