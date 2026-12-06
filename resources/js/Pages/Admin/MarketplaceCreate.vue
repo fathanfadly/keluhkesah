@@ -1,8 +1,8 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { ArrowLeft, ShoppingBag, QrCode, Sparkles, Upload, ChevronDown } from 'lucide-vue-next';
+import { ArrowLeft, ShoppingBag, QrCode, Sparkles, Upload, ChevronDown, CheckCircle2, Store, UserCheck } from 'lucide-vue-next';
 
 const props = defineProps({
     categories: { type: Array, default: () => [] },
@@ -34,6 +34,25 @@ const form = useForm({
     notes: '',
 });
 
+const platformLabels = {
+    shopee: 'Shopee',
+    tokopedia: 'Tokopedia',
+    tiktok: 'TikTok Shop',
+    whatsapp: 'WhatsApp / Direct',
+    other: 'Lainnya',
+};
+
+const selectedCard = computed(() =>
+    props.availableCards.find((c) => String(c.id) === String(form.qr_card_id)) || null,
+);
+
+const formatRupiah = (amount) =>
+    new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(Number(amount || 0));
+
 const submit = () => {
     if (qrMode.value === 'custom') {
         form.qr_card_id = '';
@@ -48,27 +67,35 @@ const submit = () => {
     <Head title="Input Pesanan Marketplace — Admin Keluh Kesah" />
 
     <AppLayout>
-        <div class="mb-6 max-w-2xl">
-            <Link
-                href="/admin/sales"
-                class="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 transition-colors hover:text-stone-900"
-            >
-                <ArrowLeft class="h-3.5 w-3.5" />
-                <span>Kembali ke Penjualan</span>
-            </Link>
-            <h1 class="text-2xl font-extrabold tracking-tight text-stone-950 sm:text-[28px]">
-                Input Order Marketplace
-            </h1>
-            <p class="mt-1 text-sm leading-relaxed text-stone-600">
-                Masukkan detail pesanan dari Shopee, Tokopedia, atau TikTok Shop. Akun pembeli & QR Code usaha otomatis aktif tanpa password awal.
-            </p>
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div class="max-w-2xl">
+                <Link
+                    href="/admin/sales"
+                    class="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 transition-colors hover:text-stone-900"
+                >
+                    <ArrowLeft class="h-3.5 w-3.5" />
+                    <span>Kembali ke Penjualan</span>
+                </Link>
+                <h1 class="text-2xl font-bold tracking-tight text-stone-950 sm:text-[26px]">
+                    Input Order Marketplace
+                </h1>
+                <p class="mt-1 text-sm leading-relaxed text-stone-500">
+                    Masukkan detail pesanan dari Shopee, Tokopedia, atau TikTok Shop. Akun pembeli &amp; QR Code usaha otomatis aktif tanpa password awal.
+                </p>
+            </div>
+
+            <div class="inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+                <QrCode class="h-3.5 w-3.5 text-emerald-700" />
+                <span>{{ availableCards.length }} Kartu Smart QR Ready</span>
+            </div>
         </div>
 
-        <div class="w-full max-w-3xl">
-            <form
-                @submit.prevent="submit"
-                class="space-y-6 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs sm:p-7"
-            >
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            <div class="lg:col-span-8">
+                <form
+                    @submit.prevent="submit"
+                    class="space-y-6 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs sm:p-7"
+                >
                 <!-- 1. Platform & Order Info -->
                 <div class="space-y-4">
                     <div class="flex items-center gap-2 text-xs font-extrabold tracking-wider text-stone-500 uppercase">
@@ -366,7 +393,98 @@ const submit = () => {
                         <span>{{ form.processing ? 'Memproses Pesanan...' : 'Buat Akun + Aktifkan QR Pembeli' }}</span>
                     </button>
                 </div>
-            </form>
+                </form>
+            </div>
+
+            <!-- Right Sticky Sidebar: Live Order Summary & Stand Preview -->
+            <aside class="space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+                <!-- Mini Stand & Summary Card -->
+                <div class="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-2xs">
+                    <!-- Dynamic Brand Accent Preview Header -->
+                    <div
+                        class="px-5 py-4 text-white transition-colors"
+                        :style="{ backgroundColor: form.brand_color || '#26463B' }"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase backdrop-blur-xs">
+                                <Store class="h-3 w-3" />
+                                {{ platformLabels[form.marketplace_platform] || 'Marketplace' }}
+                            </span>
+                            <span class="rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[10px] font-bold">
+                                {{ qrMode === 'stock' && selectedCard ? selectedCard.code : 'CUSTOM BARU' }}
+                            </span>
+                        </div>
+                        <div class="mt-3 truncate text-base font-bold tracking-tight">
+                            {{ form.business_name?.trim() || 'Nama Usaha Pembeli' }}
+                        </div>
+                        <div class="mt-0.5 text-xs text-white/80">
+                            {{ form.category || 'Kategori Usaha' }}
+                        </div>
+                    </div>
+
+                    <!-- Summary Key-Value Rows -->
+                    <div class="space-y-3 p-5 text-xs">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-stone-500">Nominal Order</span>
+                            <span class="text-base font-bold text-stone-950 tabular-nums">
+                                {{ formatRupiah(form.amount) }}
+                            </span>
+                        </div>
+
+                        <div class="h-px bg-stone-100" />
+
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-stone-500">No. Pesanan / Resi</span>
+                            <span class="truncate font-mono font-semibold text-stone-800">
+                                {{ form.external_ref?.trim() || '—' }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-stone-500">Fisik Stand</span>
+                            <span class="font-semibold text-stone-800">
+                                {{ qrMode === 'stock' ? 'Stok Smart QR' : 'Desain Custom' }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-stone-500">Mode QR</span>
+                            <span class="font-semibold text-stone-800">
+                                {{ form.redirect_mode === 'direct' ? 'Direct Google' : 'Filter Bintang' }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-stone-500">Pembeli</span>
+                            <span class="truncate font-semibold text-stone-800">
+                                {{ form.customer_name?.trim() || 'Belum diisi' }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Automatic Flow Guide Card -->
+                <div class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs">
+                    <div class="flex items-center gap-2 text-xs font-bold text-stone-900">
+                        <UserCheck class="h-4 w-4 text-emerald-700" />
+                        <span>Otomatis Saat Order Disimpan</span>
+                    </div>
+                    <ul class="mt-3 space-y-2.5 text-xs leading-relaxed text-stone-600">
+                        <li class="flex items-start gap-2">
+                            <CheckCircle2 class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <span>Akun pembeli langsung aktif tanpa password awal — cukup kirim link klaim via chat/WA.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <CheckCircle2 class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <span>QR Code &amp; halaman review Google langsung terhubung ke kartu stok atau desain stand cetak.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <CheckCircle2 class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <span>Transaksi otomatis masuk rekap omzet channel <strong>Marketplace</strong> sebagai lunas.</span>
+                        </li>
+                    </ul>
+                </div>
+            </aside>
         </div>
     </AppLayout>
 </template>
