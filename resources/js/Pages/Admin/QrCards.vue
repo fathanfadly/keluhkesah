@@ -88,7 +88,7 @@ const copyText = async (id, text) => {
 </script>
 
 <template>
-    <Head title="Stok Barcode Smart QR — Admin Keluh Kesah" />
+    <Head :title="`Stok Barcode Smart QR — Admin ${$page.props.site?.brand_name || $page.props.appName}`" />
 
     <AppLayout>
         <!-- Page Header -->

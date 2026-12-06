@@ -21,14 +21,14 @@ const submit = () => {
 </script>
 
 <template>
-    <Head title="Aktivasi Akun Dashboard — Keluh Kesah" />
+    <Head :title="`Aktivasi Akun Dashboard — ${$page.props.site?.brand_name || $page.props.appName}`" />
 
     <div class="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-8 sm:py-12">
         <div class="w-full max-w-md">
             <div class="mb-6 flex flex-col items-center text-center">
                 <Link href="/" class="inline-flex items-center gap-2.5">
                     <BrandLogo size-class="h-11 w-11" />
-                    <span class="text-2xl font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
+                    <span class="text-2xl font-extrabold tracking-tight text-stone-950">{{ $page.props.site?.brand_name || $page.props.appName }}</span>
                 </Link>
 
                 <div class="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3.5 py-1 text-xs font-bold text-emerald-900">

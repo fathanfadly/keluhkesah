@@ -146,7 +146,7 @@ class BusinessController extends Controller
             $remaining = (int) $user->fresh()->digital_qr_quota;
             $flashMessage = "Usaha berhasil dibuat & langsung AKTIF menggunakan kuota Paket PDF Anda! (Sisa kuota: {$remaining} barcode usaha).";
         } elseif ($paywallActive) {
-            $flashMessage = 'Pratinjau Stand QR usaha Anda sudah siap! Pilih Paket PDF (Rp 20rb / 5 usaha) atau Paket Stand Akrilik + NFC (Rp 45rb) untuk mengaktifkan.';
+            $flashMessage = 'Pratinjau Stand QR usaha Anda sudah siap! Pilih paket aktivasi di bawah untuk membuka QR permanen & unduhan PDF siap print.';
         } else {
             $flashMessage = 'Usaha berhasil didaftarkan! QR Code review Google Anda otomatis dibuat dan siap dicetak.';
         }

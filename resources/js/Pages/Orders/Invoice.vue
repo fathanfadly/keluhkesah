@@ -1,5 +1,6 @@
 <script setup>
-import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import BrandLogo from '@/Components/BrandLogo.vue';
 import {
     ArrowLeft,
@@ -15,6 +16,10 @@ import {
 const props = defineProps({
     order: { type: Object, required: true },
 });
+
+const page = usePage();
+const brandName = computed(() => page.props.site?.brand_name || page.props.appName || '');
+const domainDisplay = computed(() => page.props.site?.domain_display || '');
 
 const formatRupiah = (amount) =>
     new Intl.NumberFormat('id-ID', {
@@ -37,7 +42,7 @@ const printInvoice = () => {
 </script>
 
 <template>
-    <Head :title="`Invoice ${order.order_number} — Keluh Kesah`" />
+    <Head :title="`Invoice ${order.order_number} — ${brandName}`" />
 
     <div class="min-h-screen bg-[#FAFAFA] px-4 py-8 text-stone-900 sm:px-6">
         <div class="mx-auto max-w-2xl">
@@ -70,10 +75,10 @@ const printInvoice = () => {
                             <BrandLogo size-class="h-10 w-10" />
                             <div>
                                 <div class="text-base font-extrabold tracking-tight text-white">
-                                    Keluh Kesah
+                                    {{ brandName }}
                                 </div>
                                 <div class="text-[11px] text-[#F2EBE0]/80">
-                                    keluhkesah.my.id · Bukti Pembayaran Resmi
+                                    {{ domainDisplay }} · Bukti Pembayaran Resmi
                                 </div>
                             </div>
                         </div>
@@ -109,7 +114,7 @@ const printInvoice = () => {
                                 Ditagihkan Kepada
                             </div>
                             <div class="mt-1 text-sm font-extrabold text-stone-950">
-                                {{ order.customer_name || 'Pelanggan Keluh Kesah' }}
+                                {{ order.customer_name || `Pelanggan ${brandName}` }}
                             </div>
                             <div class="text-xs text-stone-600">{{ order.customer_email }}</div>
                             <div v-if="order.business_name" class="mt-1 text-xs font-semibold text-emerald-800">
@@ -242,7 +247,7 @@ const printInvoice = () => {
 
                     <!-- Footer Note -->
                     <div class="border-t border-stone-100 pt-4 text-center text-[11px] text-stone-400">
-                        Invoice ini dihasilkan secara otomatis oleh sistem Keluh Kesah (keluhkesah.my.id) dan sah tanpa tanda tangan basah.
+                        Invoice ini dihasilkan secara otomatis oleh sistem {{ brandName }} ({{ domainDisplay }}) dan sah tanpa tanda tangan basah.
                     </div>
                 </div>
             </article>

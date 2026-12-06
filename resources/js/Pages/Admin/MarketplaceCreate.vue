@@ -64,7 +64,7 @@ const submit = () => {
 </script>
 
 <template>
-    <Head title="Input Pesanan Marketplace — Admin Keluh Kesah" />
+    <Head :title="`Input Pesanan Marketplace — Admin ${$page.props.site?.brand_name || $page.props.appName}`" />
 
     <AppLayout>
         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">

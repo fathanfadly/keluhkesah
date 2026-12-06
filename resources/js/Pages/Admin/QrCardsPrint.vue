@@ -86,7 +86,7 @@ const printPage = () => window.print();
                             </p>
 
                             <div class="mt-4 flex items-center justify-between border-t border-stone-100 pt-2.5 font-mono text-[10px] text-stone-400">
-                                <span>keluhkesah.my.id</span>
+                                <span>{{ $page.props.site?.domain_display || '' }}</span>
                                 <span class="font-bold text-stone-600">{{ card.code }}</span>
                             </div>
                         </div>
@@ -106,7 +106,7 @@ const printPage = () => window.print();
                         class="break-inside-avoid rounded-2xl border border-dashed border-stone-400 bg-white p-4 text-center"
                     >
                         <div class="text-[10px] font-bold tracking-wider text-stone-500 uppercase">
-                            Stiker Belakang Stand · Keluh Kesah
+                            Stiker Belakang Stand · {{ $page.props.site?.brand_name || $page.props.appName }}
                         </div>
                         <div class="mt-1 font-mono text-xs font-extrabold text-stone-900">
                             ID: {{ card.code }}

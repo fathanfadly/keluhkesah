@@ -23,7 +23,7 @@ class PublicReviewController extends Controller
                 'category' => 'Cafe & Restoran',
                 'address' => 'Jl. Kemang Raya No. 48, Jakarta Selatan',
                 'phone' => null,
-                'welcome_message' => 'Ini adalah contoh tampilan halaman yang dilihat pelanggan Anda saat memindai QR Code atau menempelkan HP ke Stand NFC Keluh Kesah.',
+                'welcome_message' => 'Ini adalah contoh tampilan halaman yang dilihat pelanggan Anda saat memindai QR Code atau menempelkan HP ke Stand NFC '.app(\App\Services\SiteConfigService::class)->get('brand_name', config('app.name')).'.',
                 'brand_color' => '#065F46',
                 'logo_url' => null,
                 'background_url' => null,

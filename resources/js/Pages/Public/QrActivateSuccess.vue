@@ -42,7 +42,7 @@ const copyText = async (key, value) => {
             <div class="flex justify-center">
                 <Link href="/" class="inline-flex items-center gap-2">
                     <BrandLogo size-class="h-8 w-8" />
-                    <span class="text-base font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
+                    <span class="text-base font-extrabold tracking-tight text-stone-950">{{ $page.props.site?.brand_name || $page.props.appName }}</span>
                 </Link>
             </div>
             <div class="flex flex-col items-center rounded-3xl border border-emerald-200 bg-white p-5 text-center shadow-sm sm:p-7">

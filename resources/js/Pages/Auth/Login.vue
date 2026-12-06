@@ -41,7 +41,7 @@ const submit = () => {
             <div class="mb-7 text-center">
                 <Link href="/" class="inline-flex items-center gap-2.5">
                     <BrandLogo size-class="h-11 w-11" />
-                    <span class="text-2xl font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
+                    <span class="text-2xl font-extrabold tracking-tight text-stone-950">{{ $page.props.site?.brand_name || $page.props.appName }}</span>
                 </Link>
                 <h1 class="mt-5 text-2xl font-extrabold text-stone-950">Masuk ke Dashboard Usaha</h1>
                 <p class="mt-1.5 text-sm text-stone-600">

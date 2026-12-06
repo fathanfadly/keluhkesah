@@ -195,9 +195,10 @@ onUnmounted(() => {
 const whatsappAdminUrl = (orderNumber = '') => {
     const raw = String(props.manualPayment?.whatsapp_admin || '').replace(/\D+/g, '');
     if (!raw) return null;
+    const brand = page.props.site?.brand_name || page.props.appName || 'Admin';
     const msg = orderNumber
-        ? `Halo Admin Keluh Kesah, saya ingin menanyakan pesanan ${orderNumber} untuk usaha "${props.business.name}".`
-        : `Halo Admin Keluh Kesah, saya butuh bantuan untuk usaha "${props.business.name}".`;
+        ? `Halo Admin ${brand}, saya ingin menanyakan pesanan ${orderNumber} untuk usaha "${props.business.name}".`
+        : `Halo Admin ${brand}, saya butuh bantuan untuk usaha "${props.business.name}".`;
     return `https://wa.me/${raw}?text=${encodeURIComponent(msg)}`;
 };
 
@@ -387,7 +388,7 @@ const activeQrSvg = computed(() =>
 const cleanDisplayUrl = computed(() =>
     props.business.is_unlocked && props.business.public_review_url
         ? props.business.public_review_url.replace(/^https?:\/\//, '')
-        : 'keluhkesah.my.id/r/•••••• (terkunci)',
+        : `${page.props.site?.domain_display || ''}/r/•••••• (terkunci)`,
 );
 
 const customOverlayStyle = computed(() => {
@@ -1326,8 +1327,8 @@ const printStand = () => {
                                     checkoutForm.processing
                                         ? 'Memproses Tagihan...'
                                         : paymentDriver === 'midtrans'
-                                          ? `Bayar Otomatis (${formatRupiah(selectedPlanObj?.price || 20000)})`
-                                          : `Buat Tagihan (${formatRupiah(selectedPlanObj?.price || 20000)})`
+                                          ? `Bayar Otomatis (${formatRupiah(selectedPlanObj?.price ?? 0)})`
+                                          : `Buat Tagihan (${formatRupiah(selectedPlanObj?.price ?? 0)})`
                                 }}
                             </button>
 

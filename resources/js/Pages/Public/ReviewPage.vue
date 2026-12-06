@@ -335,7 +335,7 @@ const submitAndContinue = async (goToGoogle) => {
 
         <div class="mt-6 flex items-center justify-center gap-1.5 text-[11px] font-medium text-stone-400">
             <BrandLogo size-class="h-4 w-4" />
-            <span>Didukung oleh <span class="font-bold text-stone-500">Keluh Kesah</span></span>
+            <span>Didukung oleh <span class="font-bold text-stone-500">{{ $page.props.site?.brand_name || $page.props.appName }}</span></span>
         </div>
     </div>
 </template>

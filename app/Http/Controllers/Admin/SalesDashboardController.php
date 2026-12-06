@@ -356,9 +356,10 @@ class SalesDashboardController extends Controller
 
         $name = $order->shipping_name ?: ($order->user?->name ?: 'Kak');
         $bizName = $order->business?->name ?: 'usaha Anda';
+        $brandName = (string) app(\App\Services\SiteConfigService::class)->get('brand_name', config('app.name'));
 
         $lines = [
-            "Halo {$name}, update pesanan *Stand Akrilik + NFC Keluh Kesah* untuk *{$bizName}* ({$order->order_number}):",
+            "Halo {$name}, update pesanan *Stand Akrilik + NFC {$brandName}* untuk *{$bizName}* ({$order->order_number}):",
             '',
         ];
 

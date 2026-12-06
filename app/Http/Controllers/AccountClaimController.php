@@ -55,9 +55,11 @@ class AccountClaimController extends Controller
         Auth::login($user, true);
         $request->session()->regenerate();
 
+        $brandName = (string) app(\App\Services\SiteConfigService::class)->get('brand_name', config('app.name'));
+
         return redirect()
             ->route('dashboard')
-            ->with('success', 'Akun berhasil diaktifkan! Selamat datang di Dashboard Keluh Kesah.');
+            ->with('success', "Akun berhasil diaktifkan! Selamat datang di Dashboard {$brandName}.");
     }
 
     protected function resolveValidTokenUser(string $token): User
@@ -67,7 +69,8 @@ class AccountClaimController extends Controller
             ->firstOrFail();
 
         if ($user->claim_token_expires_at && $user->claim_token_expires_at->isPast()) {
-            abort(410, 'Tautan aktivasi akun sudah kedaluwarsa. Hubungi Admin Keluh Kesah untuk tautan baru.');
+            $brandName = (string) app(\App\Services\SiteConfigService::class)->get('brand_name', config('app.name'));
+            abort(410, "Tautan aktivasi akun sudah kedaluwarsa. Hubungi Admin {$brandName} untuk tautan baru.");
         }
 
         return $user;

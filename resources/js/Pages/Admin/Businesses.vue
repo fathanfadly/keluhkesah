@@ -75,7 +75,7 @@ const channelBadgeClass = (ch) => {
 </script>
 
 <template>
-    <Head title="Usaha Terinput — Admin Keluh Kesah" />
+    <Head :title="`Usaha Terinput — Admin ${$page.props.site?.brand_name || $page.props.appName}`" />
 
     <AppLayout>
         <!-- Header -->

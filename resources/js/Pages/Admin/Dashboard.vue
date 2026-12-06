@@ -75,7 +75,7 @@ const channelBadgeClass = (ch) => {
 </script>
 
 <template>
-    <Head title="Dashboard Admin — Keluh Kesah" />
+    <Head :title="`Dashboard Admin — ${$page.props.site?.brand_name || $page.props.appName}`" />
 
     <AppLayout>
         <!-- Header + Field Quick Actions -->

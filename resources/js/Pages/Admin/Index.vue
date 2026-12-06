@@ -134,7 +134,7 @@ const channelLabel = (ch, platform) => {
 </script>
 
 <template>
-    <Head title="Penjualan & Transaksi — Admin Keluh Kesah" />
+    <Head :title="`Penjualan & Transaksi — Admin ${$page.props.site?.brand_name || $page.props.appName}`" />
 
     <AppLayout>
         <!-- Top Header -->

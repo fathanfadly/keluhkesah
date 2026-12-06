@@ -20,7 +20,7 @@ const props = defineProps({
     requirePin: { type: Boolean, default: false },
     categories: { type: Array, default: () => [] },
     brandColors: { type: Array, default: () => [] },
-    defaultPrice: { type: Number, default: 99000 },
+    defaultPrice: { type: Number, default: 0 },
 });
 
 const showAdvanced = ref(false);
@@ -55,7 +55,7 @@ const submit = () => {
             <div class="mb-5 flex flex-col items-center text-center">
                 <Link href="/" class="inline-flex items-center gap-2">
                     <BrandLogo size-class="h-9 w-9" />
-                    <span class="text-lg font-extrabold tracking-tight text-stone-950">Keluh Kesah</span>
+                    <span class="text-lg font-extrabold tracking-tight text-stone-950">{{ $page.props.site?.brand_name || $page.props.appName }}</span>
                 </Link>
 
                 <div class="mt-3 inline-flex items-center gap-2 rounded-full bg-stone-900 px-3.5 py-1 font-mono text-xs font-bold text-white">
