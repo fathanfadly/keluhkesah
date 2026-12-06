@@ -9,7 +9,7 @@
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    /* Pure Clean Neutral Grey Palette (Zinc — zero bluish tint, zero pitch black) */
+    /* Clean Crisp Neutral Grey Base (Zinc — pure white & light neutral surfaces) */
     --color-stone-50: #fafafa;
     --color-stone-100: #f4f4f5;
     --color-stone-200: #e4e4e7;
@@ -20,20 +20,20 @@
     --color-stone-700: #3f3f46;
     --color-stone-800: #52525b;
     --color-stone-900: #3f3f46;
-    --color-stone-950: #27272a;
+    --color-stone-950: #18181b;
 
-    /* Clean Monochrome Neutral Accent (zero dark black or muddy blue-grey) */
-    --color-emerald-50: #f4f4f5;
-    --color-emerald-100: #e4e4e7;
-    --color-emerald-200: #d4d4d8;
-    --color-emerald-300: #a1a1aa;
-    --color-emerald-400: #71717a;
-    --color-emerald-500: #52525b;
-    --color-emerald-600: #3f3f46;
-    --color-emerald-700: #3f3f46;
-    --color-emerald-800: #52525b;
-    --color-emerald-900: #3f3f46;
-    --color-emerald-950: #27272a;
+    /* Modern Royal Blue Brand Accent (#2563EB — crisp, trustworthy, Google-harmonious) */
+    --color-emerald-50: #eff6ff;
+    --color-emerald-100: #dbeafe;
+    --color-emerald-200: #bfdbfe;
+    --color-emerald-300: #93c5fd;
+    --color-emerald-400: #60a5fa;
+    --color-emerald-500: #3b82f6;
+    --color-emerald-600: #2563eb;
+    --color-emerald-700: #2563eb;
+    --color-emerald-800: #1d4ed8;
+    --color-emerald-900: #1e40af;
+    --color-emerald-950: #1e3a8a;
 }
 
 @layer base {
@@ -68,7 +68,7 @@
 
     input[type="checkbox"],
     input[type="radio"] {
-        accent-color: #3f3f46;
+        accent-color: #2563eb;
     }
 }
 

@@ -933,7 +933,7 @@ const printStand = () => {
                                                     class="rounded-full px-2 py-0.5 text-[10px] font-bold"
                                                     :class="
                                                         plan.is_highlighted
-                                                            ? 'bg-[#3F3F46] text-white'
+                                                            ? 'bg-[#2563EB] text-white'
                                                             : 'bg-emerald-100 text-emerald-900'
                                                     "
                                                 >
@@ -1595,12 +1595,12 @@ const printStand = () => {
                             class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
                             :class="
                                 business.is_unlocked
-                                    ? 'bg-[#3F3F46] hover:bg-emerald-950'
+                                    ? 'bg-[#2563EB] hover:bg-blue-700'
                                     : 'bg-amber-600 hover:bg-amber-700'
                             "
                         >
                             <Lock v-if="!business.is_unlocked" class="h-4 w-4" />
-                            <FileDown v-else class="h-4 w-4 text-emerald-300" />
+                            <FileDown v-else class="h-4 w-4 text-blue-100" />
                             <span>
                                 {{
                                     !business.is_unlocked

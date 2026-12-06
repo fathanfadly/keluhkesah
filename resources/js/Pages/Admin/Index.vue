@@ -292,7 +292,7 @@ const channelLabel = (ch, platform) => {
                             <span class="font-mono text-xs font-bold text-emerald-700">{{ formatRupiah(pv.amount) }}</span>
                             <span
                                 v-if="pv.is_physical_nfc"
-                                class="rounded-full bg-[#3F3F46] px-2 py-0.5 text-[10px] font-bold text-white"
+                                class="rounded-full bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-white"
                             >
                                 Akrilik + NFC{{ pv.shipping_city ? ` · ${pv.shipping_city}` : '' }}
                             </span>
@@ -382,7 +382,7 @@ const channelLabel = (ch, platform) => {
                                 </span>
                                 <span
                                     v-if="item.qr_code"
-                                    class="rounded bg-[#3F3F46] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                                    class="rounded bg-[#2563EB] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
                                 >
                                     {{ item.qr_code }}
                                 </span>
@@ -499,9 +499,9 @@ const channelLabel = (ch, platform) => {
                             <button
                                 type="submit"
                                 :disabled="savingFulfillmentId === item.id"
-                                class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#3F3F46] px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-950 disabled:opacity-60"
+                                class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
                             >
-                                <Truck class="h-3.5 w-3.5 text-emerald-300" />
+                                <Truck class="h-3.5 w-3.5 text-blue-100" />
                                 <span>{{ savingFulfillmentId === item.id ? 'Menyimpan...' : 'Simpan Status & Resi' }}</span>
                             </button>
                         </form>

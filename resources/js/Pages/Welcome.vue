@@ -316,7 +316,7 @@ const lowestPlanPrice = computed(() => {
         <section id="paket-harga" class="scroll-mt-20 border-t border-stone-200/80 bg-[#FAFAFA] py-20">
             <div class="mx-auto max-w-[1280px] px-4 sm:px-6">
                 <div class="mx-auto max-w-2xl text-center">
-                    <span class="text-xs font-bold tracking-widest text-stone-500 uppercase">Pilihan Paket</span>
+                    <span class="text-xs font-bold tracking-widest text-blue-600 uppercase">Pilihan Paket</span>
                     <h2 class="mt-2 text-2xl font-bold tracking-tight text-stone-950 sm:text-3xl">
                         {{ site.pricing_title || 'Satu kali bayar, tanpa biaya bulanan' }}
                     </h2>
@@ -338,7 +338,7 @@ const lowestPlanPrice = computed(() => {
                         class="relative flex flex-col justify-between rounded-3xl p-6 sm:p-7"
                         :class="
                             plan.is_highlighted
-                                ? 'border-2 border-[#3F3F46] bg-[#3F3F46] text-white shadow-xl shadow-stone-400/20'
+                                ? 'border-2 border-[#2563EB] bg-[#2563EB] text-white shadow-xl shadow-blue-600/20'
                                 : 'border border-stone-200/90 bg-white text-stone-900 shadow-xs'
                         "
                     >
@@ -349,7 +349,7 @@ const lowestPlanPrice = computed(() => {
                                     :class="
                                         plan.is_highlighted
                                             ? 'bg-white/15 text-white'
-                                            : 'bg-stone-100 text-stone-700'
+                                            : 'bg-blue-50 text-blue-600'
                                     "
                                 >
                                     <Wifi v-if="plan.fulfillment_type === 'physical_nfc'" class="h-5 w-5" />
@@ -360,8 +360,8 @@ const lowestPlanPrice = computed(() => {
                                     class="rounded-full px-3 py-1 text-[11px] font-semibold"
                                     :class="
                                         plan.is_highlighted
-                                            ? 'bg-white text-[#27272A]'
-                                            : 'bg-stone-100 text-stone-700 ring-1 ring-stone-200'
+                                            ? 'bg-white text-blue-700'
+                                            : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/80'
                                     "
                                 >
                                     {{ plan.badge }}
@@ -376,21 +376,21 @@ const lowestPlanPrice = computed(() => {
                             </h3>
                             <p
                                 class="mt-2 text-xs leading-relaxed sm:text-sm"
-                                :class="plan.is_highlighted ? 'text-stone-100/90' : 'text-stone-600'"
+                                :class="plan.is_highlighted ? 'text-blue-100' : 'text-stone-600'"
                             >
                                 {{ plan.description }}
                             </p>
 
                             <div class="mt-6 flex items-baseline gap-2">
                                 <span
-                                    class="font-mono text-3xl font-bold tracking-tight"
+                                    class="text-3xl font-bold tracking-tight tabular-nums"
                                     :class="plan.is_highlighted ? 'text-white' : 'text-stone-950'"
                                 >
                                     {{ formatRupiah(plan.price) }}
                                 </span>
                                 <span
                                     class="text-xs font-medium"
-                                    :class="plan.is_highlighted ? 'text-stone-200/85' : 'text-stone-500'"
+                                    :class="plan.is_highlighted ? 'text-blue-100/90' : 'text-stone-500'"
                                 >
                                     / sekali bayar
                                 </span>
@@ -401,11 +401,11 @@ const lowestPlanPrice = computed(() => {
                                     v-for="(feat, idx) in plan.features || []"
                                     :key="idx"
                                     class="flex items-start gap-2.5"
-                                    :class="plan.is_highlighted ? 'text-stone-100' : 'text-stone-700'"
+                                    :class="plan.is_highlighted ? 'text-white/95' : 'text-stone-700'"
                                 >
                                     <Check
                                         class="mt-0.5 h-4 w-4 shrink-0"
-                                        :class="plan.is_highlighted ? 'text-stone-200' : 'text-stone-500'"
+                                        :class="plan.is_highlighted ? 'text-blue-200' : 'text-blue-600'"
                                     />
                                     <span>{{ feat }}</span>
                                 </li>
@@ -417,7 +417,7 @@ const lowestPlanPrice = computed(() => {
                             class="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-semibold transition-colors"
                             :class="
                                 plan.is_highlighted
-                                    ? 'bg-white text-[#27272A] hover:bg-stone-100'
+                                    ? 'bg-white text-blue-700 hover:bg-blue-50'
                                     : 'bg-emerald-700 text-white hover:bg-emerald-800'
                             "
                         >

@@ -70,7 +70,7 @@ const barHeightPct = (value) => {
             class="mb-6 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
         >
             <div class="flex items-start gap-3">
-                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#3F3F46] text-emerald-300">
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white">
                     <FileDown class="h-4 w-4" />
                 </div>
                 <div>
