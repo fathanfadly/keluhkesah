@@ -3,8 +3,8 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="theme-color" content="#2563EB" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+        <meta name="theme-color" content="#26463B" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
         <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
@@ -12,7 +12,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @inertiaHead
     </head>
-    <body class="bg-[#FAFAFA] text-stone-900 antialiased selection:bg-blue-100 selection:text-blue-900">
+    <body class="bg-[#FAFAF8] text-stone-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
         @inertia
     </body>
 </html>

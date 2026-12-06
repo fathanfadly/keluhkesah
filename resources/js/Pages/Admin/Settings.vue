@@ -201,8 +201,8 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
         <!-- Header -->
         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
-                <div class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200/80">
-                    <ShieldCheck class="h-3.5 w-3.5 text-blue-600" />
+                <div class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
+                    <ShieldCheck class="h-3.5 w-3.5 text-emerald-700" />
                     Kontrol Penuh Tanpa Sentuh Kode
                 </div>
                 <h1 class="mt-2.5 text-2xl font-semibold tracking-tight text-stone-950 sm:text-[26px]">
@@ -222,11 +222,11 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                 class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all"
                 :class="
                     activeTab === 'plans'
-                        ? 'bg-white font-semibold text-blue-700 shadow-xs ring-1 ring-blue-200/70'
+                        ? 'bg-white font-semibold text-emerald-800 shadow-xs ring-1 ring-emerald-200/80'
                         : 'text-stone-600 hover:bg-white/60 hover:text-stone-900'
                 "
             >
-                <Package class="h-4 w-4" :class="activeTab === 'plans' ? 'text-blue-600' : 'text-stone-400'" />
+                <Package class="h-4 w-4" :class="activeTab === 'plans' ? 'text-emerald-700' : 'text-stone-400'" />
                 Paket Harga ({{ activePlansCount }} Aktif)
             </button>
 
@@ -236,11 +236,11 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                 class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all"
                 :class="
                     activeTab === 'payment'
-                        ? 'bg-white font-semibold text-blue-700 shadow-xs ring-1 ring-blue-200/70'
+                        ? 'bg-white font-semibold text-emerald-800 shadow-xs ring-1 ring-emerald-200/80'
                         : 'text-stone-600 hover:bg-white/60 hover:text-stone-900'
                 "
             >
-                <CreditCard class="h-4 w-4" :class="activeTab === 'payment' ? 'text-blue-600' : 'text-stone-400'" />
+                <CreditCard class="h-4 w-4" :class="activeTab === 'payment' ? 'text-emerald-700' : 'text-stone-400'" />
                 Pembayaran &amp; Operasional
             </button>
 
@@ -250,11 +250,11 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                 class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all"
                 :class="
                     activeTab === 'branding'
-                        ? 'bg-white font-semibold text-blue-700 shadow-xs ring-1 ring-blue-200/70'
+                        ? 'bg-white font-semibold text-emerald-800 shadow-xs ring-1 ring-emerald-200/80'
                         : 'text-stone-600 hover:bg-white/60 hover:text-stone-900'
                 "
             >
-                <Globe class="h-4 w-4" :class="activeTab === 'branding' ? 'text-blue-600' : 'text-stone-400'" />
+                <Globe class="h-4 w-4" :class="activeTab === 'branding' ? 'text-emerald-700' : 'text-stone-400'" />
                 Identitas &amp; Konten Website
             </button>
         </div>
@@ -287,7 +287,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                         !plan.is_active
                             ? 'border-stone-200 opacity-65'
                             : plan.is_highlighted
-                              ? 'border-2 border-[#2563EB] ring-1 ring-[#2563EB]/15'
+                              ? 'border-2 border-[#26463B] ring-1 ring-[#26463B]/15'
                               : 'border-stone-200'
                     "
                 >
@@ -297,7 +297,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
                                 :class="
                                     plan.fulfillment_type === 'physical_nfc'
-                                        ? 'bg-[#2563EB] text-white'
+                                        ? 'bg-[#26463B] text-[#F2EBE0]'
                                         : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
                                 "
                             >

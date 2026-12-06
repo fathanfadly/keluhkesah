@@ -62,9 +62,9 @@ const submit = () => {
                         type="button"
                         :disabled="startingDemo"
                         @click="startIsolatedDemo"
-                        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#26463B] px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60"
                     >
-                        <Sparkles class="h-3.5 w-3.5 text-blue-100" />
+                        <Sparkles class="h-3.5 w-3.5 text-[#F2EBE0]" />
                         {{ startingDemo ? 'Menyiapkan...' : 'Coba Demo' }}
                     </button>
                 </div>

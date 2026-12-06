@@ -9,31 +9,31 @@
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    /* Clean Crisp Neutral Grey Base (Zinc — pure white & light neutral surfaces) */
-    --color-stone-50: #fafafa;
-    --color-stone-100: #f4f4f5;
-    --color-stone-200: #e4e4e7;
-    --color-stone-300: #d4d4d8;
-    --color-stone-400: #a1a1aa;
-    --color-stone-500: #71717a;
-    --color-stone-600: #52525b;
-    --color-stone-700: #3f3f46;
-    --color-stone-800: #52525b;
-    --color-stone-900: #3f3f46;
-    --color-stone-950: #18181b;
+    /* Soft Warm-Ivory & Muted Charcoal Neutral Base (zero harsh pitch black) */
+    --color-stone-50: #f8f8f6;
+    --color-stone-100: #f1f0ec;
+    --color-stone-200: #e5e4de;
+    --color-stone-300: #d4d3cb;
+    --color-stone-400: #9da39f;
+    --color-stone-500: #757d78;
+    --color-stone-600: #5a635e;
+    --color-stone-700: #464f4a;
+    --color-stone-800: #39423d;
+    --color-stone-900: #2e3632;
+    --color-stone-950: #232b27;
 
-    /* Modern Royal Blue Brand Accent (#2563EB — crisp, trustworthy, Google-harmonious) */
-    --color-emerald-50: #eff6ff;
-    --color-emerald-100: #dbeafe;
-    --color-emerald-200: #bfdbfe;
-    --color-emerald-300: #93c5fd;
-    --color-emerald-400: #60a5fa;
-    --color-emerald-500: #3b82f6;
-    --color-emerald-600: #2563eb;
-    --color-emerald-700: #2563eb;
-    --color-emerald-800: #1d4ed8;
-    --color-emerald-900: #1e40af;
-    --color-emerald-950: #1e3a8a;
+    /* Logo-Matched Softened Emerald Pine Accent (softened from #061912 -> #26463B) */
+    --color-emerald-50: #eef5f2;
+    --color-emerald-100: #dceae4;
+    --color-emerald-200: #bdd6cc;
+    --color-emerald-300: #93bba9;
+    --color-emerald-400: #659983;
+    --color-emerald-500: #447a66;
+    --color-emerald-600: #325e4f;
+    --color-emerald-700: #26463b;
+    --color-emerald-800: #1e3930;
+    --color-emerald-900: #193028;
+    --color-emerald-950: #142620;
 }
 
 @layer base {
@@ -50,8 +50,8 @@
         font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
         font-optical-sizing: auto;
         letter-spacing: -0.011em;
-        background-color: #fafafa;
-        color: #27272a;
+        background-color: #fafaf8;
+        color: #2e3632;
     }
 
     h1,
@@ -68,7 +68,7 @@
 
     input[type="checkbox"],
     input[type="radio"] {
-        accent-color: #2563eb;
+        accent-color: #26463b;
     }
 }
 

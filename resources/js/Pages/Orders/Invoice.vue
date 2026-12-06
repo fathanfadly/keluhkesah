@@ -54,9 +54,9 @@ const printInvoice = () => {
                 <button
                     type="button"
                     @click="printInvoice"
-                    class="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-blue-700"
+                    class="inline-flex items-center gap-2 rounded-xl bg-[#26463B] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-800"
                 >
-                    <Printer class="h-3.5 w-3.5 text-blue-100" />
+                    <Printer class="h-3.5 w-3.5 text-[#F2EBE0]" />
                     Cetak / Simpan PDF Invoice
                 </button>
             </div>
@@ -64,7 +64,7 @@ const printInvoice = () => {
             <!-- Invoice Card -->
             <article class="overflow-hidden rounded-3xl border border-stone-200/90 bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none">
                 <!-- Header Band -->
-                <div class="bg-[#2563EB] px-6 py-6 text-white sm:px-8">
+                <div class="bg-[#26463B] px-6 py-6 text-white sm:px-8">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="flex items-center gap-3">
                             <BrandLogo size-class="h-10 w-10" />
@@ -72,14 +72,14 @@ const printInvoice = () => {
                                 <div class="text-base font-extrabold tracking-tight text-white">
                                     Keluh Kesah
                                 </div>
-                                <div class="text-[11px] text-blue-100">
+                                <div class="text-[11px] text-[#F2EBE0]/80">
                                     keluhkesah.my.id · Bukti Pembayaran Resmi
                                 </div>
                             </div>
                         </div>
 
                         <div class="text-left sm:text-right">
-                            <div class="text-[10px] font-bold tracking-widest text-blue-200 uppercase">
+                            <div class="text-[10px] font-bold tracking-widest text-[#F2EBE0]/75 uppercase">
                                 Nomor Invoice
                             </div>
                             <div class="mt-0.5 font-mono text-sm font-extrabold text-white">
@@ -88,7 +88,7 @@ const printInvoice = () => {
                             <div class="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                                 :class="
                                     order.status === 'paid'
-                                        ? 'bg-white/15 text-white ring-1 ring-white/30'
+                                        ? 'bg-white/15 text-[#F2EBE0] ring-1 ring-white/25'
                                         : 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/40'
                                 "
                             >
