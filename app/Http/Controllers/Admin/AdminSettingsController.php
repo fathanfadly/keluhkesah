@@ -36,7 +36,9 @@ class AdminSettingsController extends Controller
         return Inertia::render('Admin/Settings', [
             'plans' => $plans,
             'settings' => $siteConfig->settings(),
-            'midtransConfigured' => filled(config('sales.payment.midtrans.server_key')),
+            'midtransConfigured' => filled(config('sales.payment.midtrans.server_key'))
+                && ! str_starts_with((string) config('sales.payment.midtrans.server_key'), 'SB-'),
+            'webhookUrl' => route('webhooks.payment'),
         ]);
     }
 
@@ -186,6 +188,7 @@ class AdminSettingsController extends Controller
             'web_paywall_enabled' => ['sometimes', 'boolean'],
             'require_activation_pin' => ['sometimes', 'boolean'],
             'payment_driver' => ['sometimes', 'in:manual,midtrans'],
+            'midtrans_payment_scope' => ['sometimes', 'in:qris_ewallet,all'],
             'bank_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'bank_account' => ['sometimes', 'nullable', 'string', 'max:80'],
             'bank_holder' => ['sometimes', 'nullable', 'string', 'max:120'],
@@ -209,10 +212,11 @@ class AdminSettingsController extends Controller
             'contact_address' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
-        if (($validated['payment_driver'] ?? null) === 'midtrans' && blank(config('sales.payment.midtrans.server_key'))) {
+        $serverKey = (string) config('sales.payment.midtrans.server_key');
+        if (($validated['payment_driver'] ?? null) === 'midtrans' && ($serverKey === '' || str_starts_with($serverKey, 'SB-'))) {
             return redirect()
                 ->route('admin.settings.index')
-                ->with('error', 'MIDTRANS_SERVER_KEY produksi belum dikonfigurasi di environment server. Tetap gunakan driver Manual atau isi kunci Midtrans produksi di Coolify terlebih dahulu.');
+                ->with('error', 'MIDTRANS_SERVER_KEY produksi belum dikonfigurasi (atau masih menggunakan kunci sandbox SB-). Tetap gunakan driver Manual atau isi kunci Midtrans produksi di environment server terlebih dahulu.');
         }
 
         $siteConfig->updateSettings($validated);

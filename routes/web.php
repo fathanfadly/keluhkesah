@@ -93,6 +93,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/businesses/{business}/activate-with-quota', [CheckoutController::class, 'activateWithQuota'])->name('businesses.activate-with-quota');
     Route::post('/orders/{order}/confirm-manual', [CheckoutController::class, 'confirmManual'])->name('orders.confirm-manual');
     Route::post('/orders/{order}/check-status', [CheckoutController::class, 'checkStatus'])->name('orders.check-status');
+    Route::get('/orders/{order}/status-json', [CheckoutController::class, 'statusJson'])
+        ->middleware('throttle:30,1')
+        ->name('orders.status-json');
     Route::get('/orders/{order}/invoice', [CheckoutController::class, 'invoice'])->name('orders.invoice');
 
     // Admin & Sales Operations Panel (Dashboard, Usaha Terinput, Penjualan, Stok QR)

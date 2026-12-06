@@ -110,6 +110,7 @@ return [
         'midtrans' => [
             'server_key' => env('MIDTRANS_SERVER_KEY', ''),
             'client_key' => env('MIDTRANS_CLIENT_KEY', ''),
+            'payment_scope' => env('MIDTRANS_PAYMENT_SCOPE', 'qris_ewallet'), // qris_ewallet | all
         ],
     ],
 

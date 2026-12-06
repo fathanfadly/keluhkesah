@@ -104,7 +104,11 @@ class PaymentService
             ]);
         }
 
-        if ($driver === 'midtrans' && filled(config('sales.payment.midtrans.server_key'))) {
+        if ($driver === 'midtrans') {
+            if (blank(config('sales.payment.midtrans.server_key'))) {
+                throw new RuntimeException('Pembayaran Midtrans belum aktif di server (MIDTRANS_SERVER_KEY belum diatur). Hubungi admin atau gunakan mode Manual.');
+            }
+
             $snap = $this->createMidtransSnapTransaction($order, $user, $plan);
             $order->forceFill([
                 'payment_method' => 'midtrans',
@@ -149,10 +153,21 @@ class PaymentService
                 'email' => $user->email,
                 'phone' => $order->shipping_phone ?: ($user->phone ?: ''),
             ],
+            'expiry' => [
+                'unit' => 'hours',
+                'duration' => 24,
+            ],
             'callbacks' => [
                 'finish' => route('businesses.qr', ['business' => $order->business_id, 'payment' => 'return', 'order' => $order->order_number]),
+                'unfinish' => route('businesses.qr', ['business' => $order->business_id, 'payment' => 'pending', 'order' => $order->order_number]),
+                'error' => route('businesses.qr', ['business' => $order->business_id, 'payment' => 'failed', 'order' => $order->order_number]),
             ],
         ];
+
+        $enabledPayments = $this->siteConfig->midtransEnabledPayments();
+        if (! empty($enabledPayments)) {
+            $payload['enabled_payments'] = $enabledPayments;
+        }
 
         if ($order->isPhysicalNfc() && filled($order->shipping_address)) {
             $payload['customer_details']['shipping_address'] = [

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
@@ -32,6 +32,10 @@ import {
     Receipt,
     RefreshCw,
     Wifi,
+    AlertTriangle,
+    MessageCircle,
+    Plus,
+    ShieldCheck,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -42,6 +46,8 @@ const props = defineProps({
     recentFeedbacks: { type: Array, default: () => [] },
     salesPlans: { type: Array, default: () => [] },
     paymentDriver: { type: String, default: 'manual' },
+    midtransPaymentScope: { type: String, default: 'qris_ewallet' },
+    paymentReturnState: { type: String, default: null },
     manualPayment: { type: Object, default: () => ({}) },
     latestOrder: { type: Object, default: null },
     physicalOrder: { type: Object, default: null },
@@ -83,14 +89,23 @@ const selectedPlanObj = computed(() =>
 const isPhysicalSelected = computed(
     () => selectedPlanObj.value?.fulfillment_type === 'physical_nfc',
 );
+const cheapestPhysicalPlan = computed(() => {
+    const physicals = (props.salesPlans || []).filter((p) => p.fulfillment_type === 'physical_nfc');
+    if (!physicals.length) return null;
+    return [...physicals].sort((a, b) => Number(a.price || 0) - Number(b.price || 0))[0];
+});
 const showPhysicalUpsellForm = ref(false);
 
+const openPhysicalUpsell = () => {
+    if (cheapestPhysicalPlan.value) {
+        checkoutForm.plan_code = cheapestPhysicalPlan.value.code;
+    }
+    showPhysicalUpsellForm.value = true;
+};
+
 watch(showPhysicalUpsellForm, (open) => {
-    if (open && !isPhysicalSelected.value) {
-        const firstPhysical = (props.salesPlans || []).find((p) => p.fulfillment_type === 'physical_nfc');
-        if (firstPhysical) {
-            checkoutForm.plan_code = firstPhysical.code;
-        }
+    if (open && !isPhysicalSelected.value && cheapestPhysicalPlan.value) {
+        checkoutForm.plan_code = cheapestPhysicalPlan.value.code;
     }
 });
 
@@ -103,6 +118,95 @@ const activatingQuota = ref(false);
 const checkingPayment = ref(false);
 const copiedResi = ref(false);
 
+// Auto-polling Midtrans status right after returning from Snap payment page
+const autoPolling = ref(false);
+const pollAttempts = ref(0);
+const pollStatusMessage = ref('');
+const maxPollAttempts = 15;
+let pollTimer = null;
+
+const stopAutoPolling = () => {
+    autoPolling.value = false;
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+};
+
+const runStatusPollOnce = async () => {
+    if (!props.latestOrder || props.latestOrder.status === 'paid') {
+        stopAutoPolling();
+        return;
+    }
+    pollAttempts.value += 1;
+    try {
+        const res = await fetch(`/orders/${props.latestOrder.id}/status-json`, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+        });
+        if (!res.ok) {
+            if (pollAttempts.value >= maxPollAttempts) {
+                stopAutoPolling();
+            }
+            return;
+        }
+        const data = await res.json();
+        pollStatusMessage.value = data.message || '';
+        if (data.is_paid) {
+            stopAutoPolling();
+            router.visit(
+                data.redirect_url ||
+                    `/businesses/${props.business.id}/qr?payment=success&order=${encodeURIComponent(props.latestOrder.order_number)}`,
+            );
+            return;
+        }
+    } catch {
+        // Ignore transient network errors and retry on next interval
+    }
+
+    if (pollAttempts.value >= maxPollAttempts) {
+        stopAutoPolling();
+    }
+};
+
+onMounted(() => {
+    const shouldAutoPoll =
+        !isDemo.value &&
+        props.latestOrder &&
+        props.latestOrder.status !== 'paid' &&
+        props.latestOrder.payment_method === 'midtrans' &&
+        (props.paymentReturnState === 'return' || props.paymentReturnState === 'pending');
+
+    if (shouldAutoPoll) {
+        autoPolling.value = true;
+        pollStatusMessage.value = 'Menunggu konfirmasi otomatis dari Midtrans...';
+        runStatusPollOnce();
+        pollTimer = setInterval(runStatusPollOnce, 4000);
+    }
+});
+
+onUnmounted(() => {
+    stopAutoPolling();
+});
+
+const whatsappAdminUrl = (orderNumber = '') => {
+    const raw = String(props.manualPayment?.whatsapp_admin || '').replace(/\D+/g, '');
+    if (!raw) return null;
+    const msg = orderNumber
+        ? `Halo Admin Keluh Kesah, saya ingin menanyakan pesanan ${orderNumber} untuk usaha "${props.business.name}".`
+        : `Halo Admin Keluh Kesah, saya butuh bantuan untuk usaha "${props.business.name}".`;
+    return `https://wa.me/${raw}?text=${encodeURIComponent(msg)}`;
+};
+
+const activePaidOrder = computed(() => {
+    if (props.physicalOrder?.status === 'paid') return props.physicalOrder;
+    if (props.latestOrder?.status === 'paid') return props.latestOrder;
+    return null;
+});
+
 const pdfLayout = ref('a4_2up');
 const exportingPdf = ref(false);
 
@@ -114,6 +218,13 @@ const pdfLayouts = [
 
 const scrollToCheckout = () => {
     const el = document.getElementById('checkout-section');
+    if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+};
+
+const scrollToPdfSection = () => {
+    const el = document.getElementById('pdf-download-section');
     if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -788,6 +899,149 @@ const printStand = () => {
 
             <!-- Right: Checkout (if unpaid), Background Uploader, Template Picker, Downloads, Links, and Stats -->
             <div class="no-print space-y-6 lg:col-span-7">
+                <!-- After-Payment: Fresh Paid Confirmation Hub (right after Midtrans/manual settlement) -->
+                <section
+                    v-if="paymentReturnState === 'success' && business.is_unlocked && !isStaff && activePaidOrder"
+                    class="overflow-hidden rounded-2xl border border-[#26463B]/20 bg-[#26463B] p-5 text-[#F2EBE0] shadow-sm sm:p-6"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#F2EBE0]">
+                                <CheckCircle2 class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-[#F2EBE0]">
+                                    <ShieldCheck class="h-3 w-3" />
+                                    Pembayaran Lunas • {{ activePaidOrder.payment_method?.startsWith('midtrans') ? 'Midtrans Otomatis' : 'Terverifikasi' }}
+                                </div>
+                                <h2 class="mt-1.5 text-lg font-extrabold tracking-tight text-white">
+                                    QR &amp; Stand {{ business.name }} Siap Digunakan!
+                                </h2>
+                                <p class="mt-0.5 text-xs leading-relaxed text-[#F2EBE0]/85">
+                                    Invoice <span class="font-mono font-bold text-white">{{ activePaidOrder.order_number }}</span>
+                                    <span v-if="activePaidOrder.paid_at_human"> • {{ activePaidOrder.paid_at_human }}</span>.
+                                    {{
+                                        activePaidOrder.is_physical_nfc
+                                            ? 'File PDF digital sudah bisa langsung diunduh, dan Stand Akrilik + NFC Anda sedang masuk antrean produksi.'
+                                            : 'Semua file PDF siap cetak, PNG HD, dan link review Google kini terbuka permanen.'
+                                    }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap items-center gap-2.5">
+                        <button
+                            type="button"
+                            @click="scrollToPdfSection"
+                            class="inline-flex items-center gap-1.5 rounded-xl bg-[#F2EBE0] px-4 py-2.5 text-xs font-extrabold text-[#26463B] shadow-xs transition hover:bg-white"
+                        >
+                            <FileDown class="h-3.5 w-3.5" />
+                            Unduh PDF Siap Print
+                        </button>
+                        <Link
+                            :href="`/orders/${activePaidOrder.id}/invoice`"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+                        >
+                            <Receipt class="h-3.5 w-3.5" />
+                            Lihat / Cetak Invoice
+                        </Link>
+                        <Link
+                            v-if="remainingQuota > 0"
+                            href="/businesses/create"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/40 bg-emerald-500/20 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-500/30"
+                        >
+                            <Plus class="h-3.5 w-3.5" />
+                            Daftar Usaha Bonus ({{ remainingQuota }} Kuota)
+                        </Link>
+                    </div>
+                </section>
+
+                <!-- Midtrans Return: Auto-Polling Pending Verification Banner -->
+                <section
+                    v-if="
+                        !isDemo &&
+                        latestOrder &&
+                        latestOrder.status !== 'paid' &&
+                        latestOrder.payment_method === 'midtrans' &&
+                        (paymentReturnState === 'return' || paymentReturnState === 'pending')
+                    "
+                    class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs sm:p-5"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#26463B] text-[#F2EBE0]">
+                                <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': autoPolling || checkingPayment }" />
+                            </div>
+                            <div>
+                                <div class="text-xs font-extrabold text-stone-950">
+                                    {{
+                                        autoPolling
+                                            ? 'Memverifikasi Pembayaran Midtrans Otomatis...'
+                                            : 'Menunggu Penyelesaian Pembayaran Midtrans'
+                                    }}
+                                </div>
+                                <p class="mt-0.5 text-xs leading-relaxed text-stone-600">
+                                    {{
+                                        pollStatusMessage ||
+                                        'Jika Anda baru saja membayar via QRIS / GoPay / ShopeePay, halaman ini akan otomatis terbuka dalam beberapa detik.'
+                                    }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                :disabled="checkingPayment"
+                                @click="checkOrderStatus"
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-[#26463B] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1E382F] disabled:opacity-60"
+                            >
+                                <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': checkingPayment }" />
+                                {{ checkingPayment ? 'Mengecek...' : 'Cek Sekarang' }}
+                            </button>
+                            <a
+                                v-if="latestOrder.payment_url"
+                                :href="latestOrder.payment_url"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50"
+                            >
+                                Buka Halaman Bayar
+                                <ExternalLink class="h-3.5 w-3.5" />
+                            </a>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Midtrans Return: Failed / Canceled Payment Banner -->
+                <section
+                    v-if="!isDemo && paymentReturnState === 'failed' && latestOrder && latestOrder.status !== 'paid'"
+                    class="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-xs sm:p-5"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white">
+                                <AlertTriangle class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-xs font-extrabold text-rose-950">
+                                    Pembayaran Sebelumnya Belum Berhasil atau Dibatalkan
+                                </div>
+                                <p class="mt-0.5 text-xs leading-relaxed text-rose-900/80">
+                                    Tenang, saldo tidak terpotong untuk transaksi gagal. Anda dapat langsung mengulangi pembayaran QRIS / E-Wallet di bawah.
+                                </p>
+                            </div>
+                        </div>
+                        <a
+                            v-if="latestOrder.payment_url"
+                            :href="latestOrder.payment_url"
+                            class="inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-800"
+                        >
+                            Coba Bayar Lagi
+                            <ExternalLink class="h-3.5 w-3.5" />
+                        </a>
+                    </div>
+                </section>
+
                 <!-- Demo Account Restriction Gate -->
                 <section
                     v-if="isDemo"
@@ -1097,6 +1351,20 @@ const printStand = () => {
                                 {{ checkingPayment ? 'Mengecek...' : 'Cek Status Pembayaran' }}
                             </button>
                         </div>
+
+                        <p
+                            v-if="paymentDriver === 'midtrans'"
+                            class="flex items-center gap-1.5 text-[11px] font-medium text-stone-500"
+                        >
+                            <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                            <span>
+                                {{
+                                    midtransPaymentScope === 'qris_ewallet'
+                                        ? 'Mendukung QRIS (semua m-banking & e-wallet), GoPay, dan ShopeePay • Aktivasi otomatis 24/7 via Midtrans.'
+                                        : 'Mendukung QRIS, GoPay, ShopeePay, Virtual Account Bank & Kartu • Aktivasi otomatis 24/7 via Midtrans.'
+                                }}
+                            </span>
+                        </p>
                     </form>
 
                     <!-- Active Invoice / Manual Confirmation -->
@@ -1259,6 +1527,34 @@ const printStand = () => {
                             </p>
                         </div>
                     </div>
+
+                    <!-- Post-Payment Quick Actions (Bonus Quota + Admin WhatsApp) -->
+                    <div
+                        v-if="remainingQuota > 0 || whatsappAdminUrl(physicalOrder.order_number)"
+                        class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3.5"
+                    >
+                        <div class="flex flex-wrap items-center gap-2">
+                            <Link
+                                v-if="remainingQuota > 0"
+                                href="/businesses/create"
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 transition hover:bg-emerald-100"
+                            >
+                                <Plus class="h-3.5 w-3.5" />
+                                Pakai Bonus Kuota ({{ remainingQuota }} Usaha)
+                            </Link>
+                        </div>
+
+                        <a
+                            v-if="whatsappAdminUrl(physicalOrder.order_number)"
+                            :href="whatsappAdminUrl(physicalOrder.order_number)"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+                        >
+                            <MessageCircle class="h-3.5 w-3.5 text-emerald-700" />
+                            Chat Admin Pengiriman (WA)
+                        </a>
+                    </div>
                 </section>
 
                 <!-- Post-Payment: Digital Active Summary + Optional Upgrade to Acrylic + NFC -->
@@ -1276,12 +1572,20 @@ const printStand = () => {
                                 </span>
                             </div>
                             <p class="mt-0.5 text-emerald-900/80">
-                                Unduh file PDF siap print di bawah, atau pesan juga versi fisik <strong>Stand Akrilik + Chip NFC (Rp 45.000)</strong>.
+                                Unduh file PDF siap print di bawah<template v-if="cheapestPhysicalPlan">, atau pesan versi fisik <strong>{{ cheapestPhysicalPlan.name }} ({{ formatRupiah(cheapestPhysicalPlan.price) }})</strong></template>.
                             </p>
                         </div>
                     </div>
 
                     <div class="flex shrink-0 flex-wrap items-center gap-2">
+                        <Link
+                            v-if="remainingQuota > 0"
+                            href="/businesses/create"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50"
+                        >
+                            <Plus class="h-3.5 w-3.5" />
+                            + Usaha ({{ remainingQuota }})
+                        </Link>
                         <Link
                             v-if="latestOrder && latestOrder.status === 'paid'"
                             :href="`/orders/${latestOrder.id}/invoice`"
@@ -1291,8 +1595,9 @@ const printStand = () => {
                             Invoice
                         </Link>
                         <button
+                            v-if="cheapestPhysicalPlan"
                             type="button"
-                            @click="checkoutForm.plan_code = 'acrylic_nfc'; showPhysicalUpsellForm = true"
+                            @click="openPhysicalUpsell"
                             class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-900"
                         >
                             <Wifi class="h-3.5 w-3.5" />
@@ -1557,7 +1862,7 @@ const printStand = () => {
                     </div>
 
                     <!-- PDF Ready-to-Print Layout Picker & Primary Download -->
-                    <div class="mt-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4">
+                    <div id="pdf-download-section" class="mt-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <FileDown class="h-4 w-4 text-emerald-700" />

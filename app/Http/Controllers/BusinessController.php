@@ -296,22 +296,30 @@ class BusinessController extends Controller
         }
 
         // Actively sync Midtrans transaction status when user returns from payment gateway
-        if ($request->query('payment') === 'return' && filled(config('sales.payment.midtrans.server_key'))) {
+        $paymentReturnParam = strtolower(trim((string) $request->query('payment', '')));
+        if (in_array($paymentReturnParam, ['return', 'pending'], true) && filled(config('sales.payment.midtrans.server_key'))) {
             $returnOrderNumber = trim((string) $request->query('order', ''));
             $pendingOrder = $returnOrderNumber !== ''
                 ? $business->orders()->where('order_number', $returnOrderNumber)->first()
                 : $business->orders()->where('status', Order::STATUS_PENDING)->latest()->first();
 
-            if ($pendingOrder && $pendingOrder->status !== Order::STATUS_PAID) {
-                $paid = $paymentService->syncMidtransTransactionStatus($pendingOrder);
-                if ($paid) {
+            if ($pendingOrder) {
+                if ($pendingOrder->status === Order::STATUS_PAID || $paymentService->syncMidtransTransactionStatus($pendingOrder)) {
+                    $paidOrder = $pendingOrder->fresh(['user']);
+                    $remaining = (int) ($paidOrder->user?->digital_qr_quota ?? 0);
+                    $bonusText = $remaining > 0 ? " Sisa kuota barcode usaha Anda: {$remaining} slot." : '';
+
                     return redirect()
-                        ->route('businesses.qr', $business)
+                        ->route('businesses.qr', [
+                            'business' => $business->id,
+                            'payment' => 'success',
+                            'order' => $paidOrder->order_number,
+                        ])
                         ->with(
                             'success',
-                            $pendingOrder->fresh()->isPhysicalNfc()
-                                ? "Pembayaran {$pendingOrder->order_number} LUNAS! QR & PDF digital langsung aktif, dan Stand Akrilik + NFC Anda masuk antrean cetak & pengiriman."
-                                : "Pembayaran {$pendingOrder->order_number} LUNAS! File PDF siap print terbuka & kuota barcode usaha Anda sudah ditambahkan."
+                            $paidOrder->isPhysicalNfc()
+                                ? "Pembayaran {$paidOrder->order_number} LUNAS! QR & PDF digital langsung aktif, dan Stand Akrilik + NFC Anda masuk antrean cetak & pengiriman.{$bonusText}"
+                                : "Pembayaran {$paidOrder->order_number} LUNAS! File PDF siap print sudah terbuka.{$bonusText}"
                         );
                 }
             }
@@ -349,7 +357,7 @@ class BusinessController extends Controller
             ->with('qrCard')
             ->where(function ($q) {
                 $q->where('fulfillment_type', Order::FULFILLMENT_TYPE_PHYSICAL_NFC)
-                    ->orWhereIn('plan_code', ['acrylic_nfc', 'acrylic_stand']);
+                    ->orWhereIn('plan_code', ['acrylic_nfc', 'acrylic_nfc_single', 'acrylic_stand']);
             })
             ->whereIn('status', [Order::STATUS_PAID, Order::STATUS_WAITING_VERIFICATION, Order::STATUS_PENDING])
             ->latest()
@@ -388,6 +396,9 @@ class BusinessController extends Controller
             ];
         };
 
+        $siteConfig = app(\App\Services\SiteConfigService::class);
+        $validPaymentStates = ['return', 'pending', 'failed', 'success'];
+
         return Inertia::render('Businesses/QrStand', [
             'business' => [
                 'id' => $business->id,
@@ -421,9 +432,11 @@ class BusinessController extends Controller
             'qrSvgBranded' => $qrCodeService->generateSvg($qrEncodedUrl, 320, $business->brand_color),
             'pngAvailable' => extension_loaded('imagick'),
             'recentFeedbacks' => $recentFeedbacks,
-            'salesPlans' => array_values(app(\App\Services\SiteConfigService::class)->activePlans()),
-            'paymentDriver' => app(\App\Services\SiteConfigService::class)->paymentDriver(),
-            'manualPayment' => app(\App\Services\SiteConfigService::class)->manualPaymentInfo(),
+            'salesPlans' => array_values($siteConfig->activePlans()),
+            'paymentDriver' => $siteConfig->paymentDriver(),
+            'midtransPaymentScope' => $siteConfig->midtransPaymentScope(),
+            'paymentReturnState' => in_array($paymentReturnParam, $validPaymentStates, true) ? $paymentReturnParam : null,
+            'manualPayment' => $siteConfig->manualPaymentInfo(),
             'latestOrder' => $serializeOrder($latestOrder),
             'physicalOrder' => $serializeOrder($physicalOrder),
         ]);

@@ -26,6 +26,7 @@ class SiteConfigService
             'web_paywall_enabled' => (bool) config('sales.web_paywall_enabled', true),
             'require_activation_pin' => (bool) config('sales.require_activation_pin', false),
             'payment_driver' => (string) config('sales.payment.driver', 'manual'),
+            'midtrans_payment_scope' => (string) config('sales.payment.midtrans.payment_scope', 'qris_ewallet'),
             'bank_name' => (string) config('sales.payment.manual.bank_name', 'BCA / QRIS'),
             'bank_account' => (string) config('sales.payment.manual.account_number', '1234567890'),
             'bank_holder' => (string) config('sales.payment.manual.account_holder', 'Keluh Kesah Digital'),
@@ -199,6 +200,28 @@ class SiteConfigService
         $driver = (string) $this->get('payment_driver', 'manual');
 
         return in_array($driver, ['manual', 'midtrans'], true) ? $driver : 'manual';
+    }
+
+    public function midtransPaymentScope(): string
+    {
+        $scope = (string) $this->get('midtrans_payment_scope', 'qris_ewallet');
+
+        return in_array($scope, ['qris_ewallet', 'all'], true) ? $scope : 'qris_ewallet';
+    }
+
+    /**
+     * Return allowed Midtrans Snap `enabled_payments` channels, or null for all active dashboard methods.
+     *
+     * @return array<int, string>|null
+     */
+    public function midtransEnabledPayments(): ?array
+    {
+        if ($this->midtransPaymentScope() === 'all') {
+            return null;
+        }
+
+        // Low-fee QRIS (0.7%) + popular e-wallets (GoPay/ShopeePay 2%) — avoids flat Rp 4.440 VA fee on Rp 20k-45k orders
+        return ['other_qris', 'gopay', 'shopeepay'];
     }
 
     /**

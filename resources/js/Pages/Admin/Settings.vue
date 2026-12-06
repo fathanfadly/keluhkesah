@@ -17,12 +17,15 @@ import {
     Sparkles,
     ShieldCheck,
     AlertTriangle,
+    Copy,
+    CheckCircle2,
 } from 'lucide-vue-next';
 
 const props = defineProps({
     plans: { type: Array, default: () => [] },
     settings: { type: Object, required: true },
     midtransConfigured: { type: Boolean, default: false },
+    webhookUrl: { type: String, default: '' },
 });
 
 const activeTab = ref('plans'); // 'plans' | 'payment' | 'branding'
@@ -152,6 +155,7 @@ const deletePlan = (plan) => {
 // --- Payment & Operational Settings Form ---
 const paymentForm = useForm({
     payment_driver: props.settings.payment_driver || 'manual',
+    midtrans_payment_scope: props.settings.midtrans_payment_scope || 'qris_ewallet',
     web_paywall_enabled: Boolean(props.settings.web_paywall_enabled),
     require_activation_pin: Boolean(props.settings.require_activation_pin),
     bank_name: props.settings.bank_name || '',
@@ -161,6 +165,20 @@ const paymentForm = useForm({
     default_door_to_door_price: Number(props.settings.default_door_to_door_price || 45000),
     default_marketplace_price: Number(props.settings.default_marketplace_price || 45000),
 });
+
+const copiedWebhook = ref(false);
+const copyWebhookUrl = async () => {
+    if (!props.webhookUrl) return;
+    try {
+        await navigator.clipboard.writeText(props.webhookUrl);
+        copiedWebhook.value = true;
+        setTimeout(() => {
+            copiedWebhook.value = false;
+        }, 1800);
+    } catch {
+        // Ignore clipboard errors
+    }
+};
 
 const submitPaymentSettings = () => {
     paymentForm.put('/admin/settings', {
@@ -408,22 +426,43 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                     </p>
 
                     <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
-                            <label class="mb-1.5 block text-xs font-bold text-stone-800">Mode Pembayaran Web</label>
-                            <select
-                                v-model="paymentForm.payment_driver"
-                                class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
-                            >
-                                <option value="manual">Manual Transfer Bank / QRIS (Verifikasi Admin)</option>
-                                <option value="midtrans">Midtrans Otomatis (Produksi)</option>
-                            </select>
-                            <p
-                                v-if="paymentForm.payment_driver === 'midtrans' && !midtransConfigured"
-                                class="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-700"
-                            >
-                                <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
-                                MIDTRANS_SERVER_KEY produksi belum terdeteksi di .env server.
-                            </p>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="mb-1.5 block text-xs font-bold text-stone-800">Mode Pembayaran Web</label>
+                                <select
+                                    v-model="paymentForm.payment_driver"
+                                    class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                >
+                                    <option value="manual">Manual Transfer Bank / QRIS (Verifikasi Admin)</option>
+                                    <option value="midtrans">Midtrans Otomatis (Produksi)</option>
+                                </select>
+                                <p v-if="paymentForm.errors.payment_driver" class="mt-1.5 text-[11px] font-semibold text-rose-600">
+                                    {{ paymentForm.errors.payment_driver }}
+                                </p>
+                                <p
+                                    v-else-if="paymentForm.payment_driver === 'midtrans' && !midtransConfigured"
+                                    class="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-700"
+                                >
+                                    <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
+                                    MIDTRANS_SERVER_KEY produksi belum terdeteksi di .env server.
+                                </p>
+                            </div>
+
+                            <div>
+                                <label class="mb-1.5 block text-xs font-bold text-stone-800">
+                                    Channel Pembayaran Midtrans
+                                </label>
+                                <select
+                                    v-model="paymentForm.midtrans_payment_scope"
+                                    class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                >
+                                    <option value="qris_ewallet">QRIS (0,7%) + GoPay &amp; ShopeePay — Hemat Biaya (Rekomendasi)</option>
+                                    <option value="all">Semua Metode (QRIS, E-Wallet, Virtual Account Rp 4.440, Kartu)</option>
+                                </select>
+                                <p class="mt-1 text-[11px] leading-relaxed text-stone-500">
+                                    Mode <strong>Hemat Biaya</strong> menjaga potongan sekitar Rp 140–315 per paket (QRIS 0,7%) karena pelanggan bisa bayar pakai semua m-banking &amp; e-wallet via QRIS.
+                                </p>
+                            </div>
                         </div>
 
                         <div class="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
@@ -454,6 +493,47 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                     </div>
                                 </div>
                             </label>
+                        </div>
+                    </div>
+
+                    <!-- Midtrans Production Readiness & Webhook Info -->
+                    <div class="mt-5 rounded-xl border border-stone-200 bg-[#FAFAF8] p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-bold text-stone-900">Status Integrasi Midtrans Produksi</div>
+                            <span
+                                class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                                :class="
+                                    midtransConfigured
+                                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                        : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                "
+                            >
+                                <CheckCircle2 v-if="midtransConfigured" class="h-3 w-3" />
+                                <AlertTriangle v-else class="h-3 w-3" />
+                                {{ midtransConfigured ? 'Server Key Produksi Siap' : 'Server Key Produksi Belum Diisi di .env' }}
+                            </span>
+                        </div>
+
+                        <div class="mt-3">
+                            <div class="mb-1 text-[11px] font-semibold text-stone-600">
+                                Payment Notification URL (Tempel di Midtrans Dashboard → Settings → Configuration)
+                            </div>
+                            <div class="flex flex-col gap-2 sm:flex-row">
+                                <input
+                                    :value="webhookUrl"
+                                    readonly
+                                    class="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 font-mono text-xs text-stone-800"
+                                />
+                                <button
+                                    type="button"
+                                    @click="copyWebhookUrl"
+                                    class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#26463B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E382F]"
+                                >
+                                    <Check v-if="copiedWebhook" class="h-3.5 w-3.5 text-emerald-300" />
+                                    <Copy v-else class="h-3.5 w-3.5" />
+                                    {{ copiedWebhook ? 'Tersalin!' : 'Salin URL Webhook' }}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -184,13 +184,46 @@ class CheckoutController extends Controller
 
         if ($paid) {
             return redirect()
-                ->route('businesses.qr', $order->business_id)
+                ->route('businesses.qr', [
+                    'business' => $order->business_id,
+                    'payment' => 'success',
+                    'order' => $order->order_number,
+                ])
                 ->with('success', $this->paidSuccessMessage($order->fresh()));
         }
 
         return redirect()
             ->route('businesses.qr', $order->business_id)
-            ->with('error', 'Pembayaran belum tercatat lunas di Payment Gateway. Jika baru saja transfer, tunggu 10–30 detik lalu cek ulang.');
+            ->with('error', 'Pembayaran belum tercatat lunas di Payment Gateway. Jika baru saja bayar QRIS / E-Wallet, tunggu 5–15 detik lalu cek ulang.');
+    }
+
+    public function statusJson(Request $request, Order $order, PaymentService $paymentService): \Illuminate\Http\JsonResponse
+    {
+        if ((int) $order->user_id !== (int) $request->user()->id && ! $request->user()->isStaff()) {
+            abort(403);
+        }
+
+        if ($order->status !== Order::STATUS_PAID && $order->payment_method === 'midtrans') {
+            $paymentService->syncMidtransTransactionStatus($order);
+        }
+
+        $fresh = $order->fresh(['business', 'user']);
+        $isPaid = $fresh->status === Order::STATUS_PAID;
+
+        return response()->json([
+            'order_number' => $fresh->order_number,
+            'status' => $fresh->status,
+            'is_paid' => $isPaid,
+            'business_unlocked' => (bool) $fresh->business?->isUnlocked(),
+            'remaining_quota' => (int) ($fresh->user?->digital_qr_quota ?? 0),
+            'invoice_url' => route('orders.invoice', $fresh),
+            'redirect_url' => route('businesses.qr', [
+                'business' => $fresh->business_id,
+                'payment' => 'success',
+                'order' => $fresh->order_number,
+            ]),
+            'message' => $isPaid ? $this->paidSuccessMessage($fresh) : null,
+        ]);
     }
 
     public function invoice(Request $request, Order $order): InertiaResponse
