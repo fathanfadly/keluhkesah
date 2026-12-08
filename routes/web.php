@@ -16,10 +16,12 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\PublicReviewController;
 use App\Http\Controllers\ReviewInsightController;
+use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SmartQrController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
 
 // Public read-only interactive showcase for landing page (never touches real customer data)
 Route::get('/demo-review', [PublicReviewController::class, 'demoShowcase'])->name('public.review.demo');

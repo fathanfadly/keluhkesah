@@ -210,6 +210,8 @@ class AdminSettingsController extends Controller
             'domain_display' => ['sometimes', 'nullable', 'string', 'max:100'],
             'contact_email' => ['sometimes', 'nullable', 'email', 'max:140'],
             'contact_address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'seo_description' => ['sometimes', 'nullable', 'string', 'max:320'],
+            'seo_keywords' => ['sometimes', 'nullable', 'string', 'max:300'],
         ]);
 
         $serverKey = (string) config('sales.payment.midtrans.server_key');

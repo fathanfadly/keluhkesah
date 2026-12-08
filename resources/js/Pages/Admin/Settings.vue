@@ -201,6 +201,8 @@ const brandingForm = useForm({
     footer_tagline: props.settings.footer_tagline || '',
     contact_email: props.settings.contact_email || '',
     contact_address: props.settings.contact_address || '',
+    seo_description: props.settings.seo_description || '',
+    seo_keywords: props.settings.seo_keywords || '',
 });
 
 const submitBrandingSettings = () => {
@@ -730,6 +732,50 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                 type="text"
                                 class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
                             />
+                        </div>
+
+                        <div class="sm:col-span-2 mt-2 border-t border-stone-100 pt-4">
+                            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-800">SEO, Open Graph &amp; Sitemap</p>
+                                    <p class="text-xs text-stone-500">
+                                        Ditampilkan di hasil pencarian Google dan pratinjau share link WhatsApp/sosial media.
+                                    </p>
+                                </div>
+                                <a
+                                    href="/sitemap.xml"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                                >
+                                    Buka /sitemap.xml
+                                </a>
+                            </div>
+
+                            <div class="grid gap-4">
+                                <div>
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">
+                                        Meta Description SEO (opsional — kosongkan untuk pakai Subjudul Hero)
+                                    </label>
+                                    <textarea
+                                        v-model="brandingForm.seo_description"
+                                        rows="2"
+                                        maxlength="320"
+                                        placeholder="Kosongkan agar otomatis mengikuti Subjudul Hero (rekomendasi 120–160 karakter)"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label class="mb-1 block text-xs font-bold text-stone-700">Kata Kunci SEO (pisahkan dengan koma)</label>
+                                    <input
+                                        v-model="brandingForm.seo_keywords"
+                                        type="text"
+                                        maxlength="300"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
                         </div>
                     </div>
 

@@ -48,6 +48,8 @@ class SiteConfigService
             'domain_display' => 'keluhkesah.my.id',
             'contact_email' => '',
             'contact_address' => '',
+            'seo_description' => '',
+            'seo_keywords' => 'qr review google, stand qr akrilik, nfc review google maps, ulasan pelanggan, tingkatkan rating google',
         ];
     }
 
@@ -271,6 +273,8 @@ class SiteConfigService
             'whatsapp_admin' => (string) $s['whatsapp_admin'],
             'contact_email' => (string) $s['contact_email'],
             'contact_address' => (string) $s['contact_address'],
+            'seo_description' => (string) $s['seo_description'],
+            'seo_keywords' => (string) $s['seo_keywords'],
         ];
     }
 

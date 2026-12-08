@@ -4,10 +4,16 @@ import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Keluh Kesah';
+const resolveAppName = () =>
+    document.querySelector('meta[property="og:site_name"]')?.getAttribute('content')
+    || import.meta.env.VITE_APP_NAME
+    || 'Keluh Kesah';
 
 createInertiaApp({
-    title: (title) => (title ? `${title} — ${appName}` : appName),
+    title: (title) => {
+        const name = resolveAppName();
+        return title ? `${title} — ${name}` : name;
+    },
     resolve: (name) =>
         resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
     setup({ el, App, props, plugin }) {

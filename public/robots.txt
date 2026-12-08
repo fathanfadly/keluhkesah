@@ -1,2 +1,13 @@
 User-agent: *
-Disallow:
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /businesses
+Disallow: /reviews
+Disallow: /orders
+Disallow: /claim-account
+Disallow: /activate
+Disallow: /q/
+Disallow: /r/
+Disallow: /webhooks/
+
+Sitemap: https://keluhkesah.my.id/sitemap.xml
