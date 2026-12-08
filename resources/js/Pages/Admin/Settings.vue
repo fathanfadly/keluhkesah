@@ -652,6 +652,16 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                         </div>
 
                         <div class="sm:col-span-2">
+                            <label class="mb-1 block text-xs font-bold text-stone-700">Tagline Brand (Judul Tab &amp; Open Graph)</label>
+                            <input
+                                v-model="brandingForm.brand_tagline"
+                                type="text"
+                                placeholder="Platform QR Ulasan & Suara Pelanggan"
+                                class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
+                            />
+                        </div>
+
+                        <div class="sm:col-span-2">
                             <label class="mb-1 block text-xs font-bold text-stone-700">Badge Atas Hero</label>
                             <input
                                 v-model="brandingForm.hero_badge"
@@ -730,6 +740,16 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                             <input
                                 v-model="brandingForm.footer_tagline"
                                 type="text"
+                                class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
+                            />
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="mb-1 block text-xs font-bold text-stone-700">Alamat Kontak di Footer (Opsional)</label>
+                            <input
+                                v-model="brandingForm.contact_address"
+                                type="text"
+                                placeholder="Contoh: Jakarta Selatan, Indonesia"
                                 class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
                             />
                         </div>

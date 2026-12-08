@@ -13,6 +13,13 @@ class HomeController extends Controller
     {
         $showcaseUrl = route('public.review.demo');
 
+        $paymentDriver = $siteConfig->paymentDriver();
+        $paymentMethodsLabel = match (true) {
+            $paymentDriver === 'midtrans' && $siteConfig->midtransPaymentScope() === 'all' => 'QRIS, e-Wallet & Virtual Account',
+            $paymentDriver === 'midtrans' => 'QRIS, GoPay & ShopeePay',
+            default => trim((string) ($siteConfig->manualPaymentInfo()['bank_name'] ?? '')) ?: 'Transfer Bank / QRIS',
+        };
+
         return Inertia::render('Welcome', [
             'demoBusiness' => [
                 'name' => 'Kopi Senja Nusantara',
@@ -23,6 +30,7 @@ class HomeController extends Controller
             ],
             'demoQrSvg' => $qrCodeService->generateSvg($showcaseUrl, 220, '#111827'),
             'salesPlans' => array_values($siteConfig->activePlans()),
+            'paymentMethodsLabel' => $paymentMethodsLabel,
         ]);
     }
 }
