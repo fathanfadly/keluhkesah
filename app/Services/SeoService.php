@@ -58,6 +58,21 @@ class SeoService
             $description = "Masuk ke dashboard {$brandName} untuk mengelola QR Code ulasan, analitik scan, dan masukan pelanggan usaha Anda.";
             $robots = 'index, follow';
             $canonical = route('login');
+        } elseif ($routeName === 'legal.terms') {
+            $title = "Syarat & Ketentuan — {$brandName}";
+            $description = "Syarat dan ketentuan penggunaan platform QR & NFC ulasan pelanggan {$brandName}.";
+            $robots = 'index, follow';
+            $canonical = route('legal.terms');
+        } elseif ($routeName === 'legal.privacy') {
+            $title = "Kebijakan Privasi — {$brandName}";
+            $description = "Kebijakan privasi dan perlindungan data pengguna serta pelanggan usaha pada layanan {$brandName}.";
+            $robots = 'index, follow';
+            $canonical = route('legal.privacy');
+        } elseif ($routeName === 'legal.refund') {
+            $title = "Kebijakan Pengembalian & Pengiriman — {$brandName}";
+            $description = "Ketentuan aktivasi produk digital, pengiriman Stand Akrilik + NFC, dan kebijakan pengembalian dana {$brandName}.";
+            $robots = 'index, follow';
+            $canonical = route('legal.refund');
         }
 
         return [
@@ -110,6 +125,24 @@ class SeoService
                 'lastmod' => $lastModified,
                 'changefreq' => 'monthly',
                 'priority' => '0.4',
+            ],
+            [
+                'loc' => route('legal.terms'),
+                'lastmod' => $lastModified,
+                'changefreq' => 'yearly',
+                'priority' => '0.3',
+            ],
+            [
+                'loc' => route('legal.privacy'),
+                'lastmod' => $lastModified,
+                'changefreq' => 'yearly',
+                'priority' => '0.3',
+            ],
+            [
+                'loc' => route('legal.refund'),
+                'lastmod' => $lastModified,
+                'changefreq' => 'yearly',
+                'priority' => '0.3',
             ],
         ];
     }

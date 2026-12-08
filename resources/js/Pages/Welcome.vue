@@ -1164,7 +1164,7 @@ const isPositiveSim = computed(() => simulatedRating.value >= 4);
             <div class="mx-auto max-w-[1280px] px-4 sm:px-6">
                 <div class="grid grid-cols-1 gap-8 pb-8 md:grid-cols-12">
                     <!-- Brand Column -->
-                    <div class="min-w-0 md:col-span-6">
+                    <div class="min-w-0 md:col-span-4">
                         <div class="flex items-center gap-2.5">
                             <BrandLogo size-class="h-7 w-7 shrink-0" />
                             <span class="text-base font-extrabold tracking-tight text-stone-950">{{ brandName }}</span>
@@ -1182,7 +1182,7 @@ const isPositiveSim = computed(() => simulatedRating.value >= 4);
                     </div>
 
                     <!-- Navigation Column -->
-                    <div class="md:col-span-3">
+                    <div class="md:col-span-2">
                         <p class="text-xs font-bold tracking-wider text-stone-900 uppercase">Navigasi</p>
                         <ul class="mt-3 space-y-2 text-xs text-stone-600">
                             <li>
@@ -1196,6 +1196,22 @@ const isPositiveSim = computed(() => simulatedRating.value >= 4);
                             </li>
                             <li>
                                 <Link href="/demo-review" class="transition-colors hover:text-[#26463B]">Demo Interaktif</Link>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Legal Column (Midtrans / Payment Gateway Compliance) -->
+                    <div class="md:col-span-3">
+                        <p class="text-xs font-bold tracking-wider text-stone-900 uppercase">Kebijakan</p>
+                        <ul class="mt-3 space-y-2 text-xs text-stone-600">
+                            <li>
+                                <Link href="/syarat-ketentuan" class="transition-colors hover:text-[#26463B]">Syarat &amp; Ketentuan</Link>
+                            </li>
+                            <li>
+                                <Link href="/kebijakan-privasi" class="transition-colors hover:text-[#26463B]">Kebijakan Privasi</Link>
+                            </li>
+                            <li>
+                                <Link href="/kebijakan-pengembalian" class="transition-colors hover:text-[#26463B]">Pengembalian &amp; Pengiriman</Link>
                             </li>
                         </ul>
                     </div>

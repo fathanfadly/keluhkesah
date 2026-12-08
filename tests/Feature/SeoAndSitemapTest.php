@@ -112,4 +112,18 @@ class SeoAndSitemapTest extends TestCase
 
         $this->assertFileExists(public_path('og-image.jpg'));
     }
+
+    public function test_legal_compliance_pages_are_accessible_and_listed_in_sitemap(): void
+    {
+        foreach (['/syarat-ketentuan', '/kebijakan-privasi', '/kebijakan-pengembalian'] as $path) {
+            $res = $this->get($path);
+            $res->assertOk();
+            $this->assertStringContainsString('<meta name="robots" content="index, follow"', (string) $res->getContent());
+        }
+
+        $sitemap = (string) $this->get('/sitemap.xml')->getContent();
+        $this->assertStringContainsString(route('legal.terms'), $sitemap);
+        $this->assertStringContainsString(route('legal.privacy'), $sitemap);
+        $this->assertStringContainsString(route('legal.refund'), $sitemap);
+    }
 }
