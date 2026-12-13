@@ -20,6 +20,7 @@ createInertiaApp({
         createApp({ render: () => h(App, props) })
             .use(plugin)
             .mount(el);
+        document.getElementById('ssr-content')?.remove();
     },
     progress: {
         color: '#26463B',

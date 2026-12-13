@@ -35,4 +35,12 @@ class SeoController extends Controller
             'Cache-Control' => 'public, max-age=3600',
         ]);
     }
+
+    public function llms(SeoService $seoService): Response
+    {
+        return response($seoService->llmsTxt(), 200, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=3600',
+        ]);
+    }
 }

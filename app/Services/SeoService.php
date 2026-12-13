@@ -89,6 +89,7 @@ class SeoService
             'og_image_height' => 630,
             'og_image_alt' => "{$brandName} — {$tagline}",
             'json_ld' => $jsonLd,
+            'ssr_page' => $this->ssrPageData($routeName, $brandName, $tagline, $title, $description, $site),
         ];
     }
 
@@ -148,6 +149,156 @@ class SeoService
     }
 
     /**
+     * Dynamic Markdown summary for AI crawlers at /llms.txt.
+     */
+    public function llmsTxt(): string
+    {
+        $site = $this->siteConfig->publicBranding();
+        $brandName = trim((string) ($site['brand_name'] ?? '')) ?: (string) config('app.name', 'Keluh Kesah');
+        $tagline = trim((string) ($site['brand_tagline'] ?? '')) ?: 'Platform QR Ulasan & Suara Pelanggan';
+        $description = trim((string) ($site['seo_description'] ?? ''))
+            ?: trim((string) ($site['hero_subtitle'] ?? ''))
+            ?: $tagline;
+        $plans = array_values($this->siteConfig->activePlans());
+        $faqs = $this->faqItems($brandName);
+
+        $lines = [
+            "# {$brandName}",
+            '',
+            "> {$tagline}. {$description}",
+            '',
+            '## Ringkasan Layanan',
+            "- Website resmi: ".route('home'),
+            "- {$brandName} membantu pemilik kafe, restoran, salon, klinik, dan UMKM mengumpulkan ulasan bintang 5 di Google Maps melalui QR Code cetak (PDF) maupun Stand Akrilik + NFC.",
+            '- Pelanggan yang puas (rating 4-5 bintang) diarahkan langsung ke halaman Google Business Review, sedangkan masukan 1-3 bintang masuk secara privat ke dashboard pemilik usaha agar dapat segera ditindaklanjuti.',
+            '- Cukup tempel tautan Google Maps usaha — sistem mendeteksi Google Place ID secara otomatis tanpa perlu pengaturan teknis rumit.',
+            '',
+            '## Paket & Harga (Sekali Bayar, Tanpa Biaya Bulanan)',
+        ];
+
+        foreach ($plans as $plan) {
+            $name = (string) ($plan['name'] ?? 'Paket');
+            $price = 'Rp'.number_format((int) ($plan['price'] ?? 0), 0, ',', '.');
+            $desc = trim((string) ($plan['description'] ?? ''));
+            $lines[] = "- **{$name}** ({$price}): {$desc}";
+        }
+
+        $lines[] = '';
+        $lines[] = '## Pertanyaan Umum';
+        foreach ($faqs as $faq) {
+            $lines[] = "- **{$faq['question']}** {$faq['answer']}";
+        }
+
+        $lines[] = '';
+        $lines[] = '## Halaman Utama';
+        $lines[] = '- [Beranda]('.route('home').'): Informasi layanan, simulasi rating interaktif, dan daftar paket.';
+        $lines[] = '- [Demo Interaktif QR Review]('.route('public.review.demo').'): Coba langsung alur scan QR ulasan pelanggan.';
+        $lines[] = '- [Daftar Akun]('.route('register').'): Buat akun usaha dan mulai membuat QR ulasan.';
+        $lines[] = '- [Masuk Dashboard]('.route('login').'): Kelola QR Code, analitik scan, dan masukan pelanggan.';
+        $lines[] = '- [Syarat & Ketentuan]('.route('legal.terms').')';
+        $lines[] = '- [Kebijakan Privasi]('.route('legal.privacy').')';
+        $lines[] = '- [Kebijakan Pengembalian & Pengiriman]('.route('legal.refund').')';
+        $lines[] = '- [Sitemap XML]('.route('seo.sitemap').')';
+
+        $contacts = [];
+        if (! empty($site['contact_email'])) {
+            $contacts[] = '- Email: '.$site['contact_email'];
+        }
+        if (! empty($site['contact_address'])) {
+            $contacts[] = '- Alamat: '.$site['contact_address'];
+        }
+        if ($contacts !== []) {
+            $lines[] = '';
+            $lines[] = '## Kontak';
+            array_push($lines, ...$contacts);
+        }
+
+        return implode("\n", $lines)."\n";
+    }
+
+    /**
+     * Frequently asked questions shared across JSON-LD, SSR HTML, and /llms.txt.
+     *
+     * @return array<int, array{question: string, answer: string}>
+     */
+    public function faqItems(string $brandName): array
+    {
+        return [
+            [
+                'question' => 'Apakah pelanggan harus mengunduh aplikasi terlebih dahulu?',
+                'answer' => "Tidak perlu. Pelanggan cukup memindai QR Code dari kamera ponsel atau menempelkan HP berfitur NFC ke stand {$brandName}. Halaman ulasan langsung terbuka di browser dalam hitungan detik.",
+            ],
+            [
+                'question' => 'Bagaimana cara menghubungkan ke Google Maps usaha saya?',
+                'answer' => 'Anda cukup menyalin tautan Google Maps usaha atau mencari nama tempat Anda di dashboard. Sistem mendeteksi Google Place ID secara otomatis tanpa perlu mencari kode teknis secara manual.',
+            ],
+            [
+                'question' => 'Apakah ada biaya langganan bulanan?',
+                'answer' => "Tidak ada biaya bulanan. Setiap paket {$brandName} menggunakan sistem sekali bayar dan aktif selamanya, baik untuk file PDF siap cetak maupun Stand Akrilik + NFC.",
+            ],
+            [
+                'question' => 'Apa yang terjadi jika pelanggan memberi rating rendah (1–3 bintang)?',
+                'answer' => 'Pelanggan diarahkan ke formulir masukan privat yang langsung masuk ke dashboard pemilik usaha sehingga kendala dapat segera ditangani secara personal.',
+            ],
+        ];
+    }
+
+    /**
+     * Server-rendered semantic page payload for public indexable pages so AI & non-JS crawlers
+     * always read complete, real content without waiting for client-side Vue mounting.
+     *
+     * @param  array<string, string>  $site
+     * @return array<string, mixed>|null
+     */
+    protected function ssrPageData(
+        string $routeName,
+        string $brandName,
+        string $tagline,
+        string $title,
+        string $description,
+        array $site,
+    ): ?array {
+        $publicRoutes = [
+            'home',
+            'public.review.demo',
+            'register',
+            'login',
+            'legal.terms',
+            'legal.privacy',
+            'legal.refund',
+        ];
+
+        if (! in_array($routeName, $publicRoutes, true)) {
+            return null;
+        }
+
+        $heroHeading = trim(implode(' ', array_filter([
+            trim((string) ($site['hero_title'] ?? '')),
+            trim((string) ($site['hero_highlight'] ?? '')),
+            trim((string) ($site['hero_title_suffix'] ?? '')),
+        ])));
+
+        return [
+            'route' => $routeName,
+            'brand_name' => $brandName,
+            'tagline' => $tagline,
+            'heading' => $routeName === 'home' ? ($heroHeading ?: "{$brandName} — {$tagline}") : $title,
+            'badge' => trim((string) ($site['hero_badge'] ?? '')),
+            'description' => $routeName === 'home'
+                ? (trim((string) ($site['hero_subtitle'] ?? '')) ?: $description)
+                : $description,
+            'pricing_title' => trim((string) ($site['pricing_title'] ?? 'Paket & Harga')),
+            'pricing_subtitle' => trim((string) ($site['pricing_subtitle'] ?? '')),
+            'plans' => $routeName === 'home' ? array_values($this->siteConfig->activePlans()) : [],
+            'faqs' => $routeName === 'home' ? $this->faqItems($brandName) : [],
+            'footer_tagline' => trim((string) ($site['footer_tagline'] ?? '')) ?: "{$brandName} — {$tagline}",
+            'contact_email' => trim((string) ($site['contact_email'] ?? '')),
+            'contact_address' => trim((string) ($site['contact_address'] ?? '')),
+            'domain_display' => trim((string) ($site['domain_display'] ?? '')) ?: (string) parse_url(route('home'), PHP_URL_HOST),
+        ];
+    }
+
+    /**
      * @param  array<string, string>  $site
      * @return array<int, array<string, mixed>>
      */
@@ -194,7 +345,20 @@ class SeoService
             ];
         }
 
-        return [$organization, $softwareApp];
+        $faqPage = [
+            '@context' => 'https://schema.org',
+            '@type' => 'FAQPage',
+            'mainEntity' => array_map(fn (array $faq) => [
+                '@type' => 'Question',
+                'name' => $faq['question'],
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => $faq['answer'],
+                ],
+            ], $this->faqItems($brandName)),
+        ];
+
+        return [$organization, $softwareApp, $faqPage];
     }
 
     protected function canonicalUrl(Request $request): string

@@ -47,6 +47,7 @@
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
         <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
+        <link rel="alternate" type="text/plain" href="{{ route('seo.llms') }}" title="LLMs.txt" />
         <title inertia>{{ $seo['title'] ?? config('app.name', 'Keluh Kesah') }}</title>
         @foreach (($seo['json_ld'] ?? []) as $schema)
             <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
@@ -56,5 +57,6 @@
     </head>
     <body class="bg-[#FAFAF8] text-stone-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
         @inertia
+        @includeIf('partials.ssr-public-content', ['seo' => $seo ?? []])
     </body>
 </html>
