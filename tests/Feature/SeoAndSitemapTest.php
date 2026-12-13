@@ -128,6 +128,7 @@ class SeoAndSitemapTest extends TestCase
         $this->assertStringContainsString(route('legal.refund'), $sitemap);
         $this->assertEmpty($sitemapResponse->headers->getCookies(), 'sitemap.xml should be stateless without Set-Cookie');
         $this->assertStringNotContainsString('X-Inertia', (string) $sitemapResponse->headers->get('Vary'));
+        $this->assertSame('noindex, follow', $sitemapResponse->headers->get('X-Robots-Tag'));
     }
 
     public function test_home_page_outputs_real_server_rendered_html_for_ai_and_non_js_crawlers(): void
@@ -155,6 +156,7 @@ class SeoAndSitemapTest extends TestCase
 
         $this->assertStringContainsString('text/plain', (string) $response->headers->get('Content-Type'));
         $this->assertEmpty($response->headers->getCookies(), 'llms.txt should be stateless without Set-Cookie');
+        $this->assertSame('noindex, follow', $response->headers->get('X-Robots-Tag'));
 
         $content = (string) $response->getContent();
         $this->assertStringContainsString('# Keluh Kesah', $content);

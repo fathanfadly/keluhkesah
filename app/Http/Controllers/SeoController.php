@@ -33,6 +33,7 @@ class SeoController extends Controller
         return response(implode("\n", $xml)."\n", 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age=3600',
+            'X-Robots-Tag' => 'noindex, follow',
         ]);
     }
 
@@ -41,6 +42,7 @@ class SeoController extends Controller
         return response($seoService->llmsTxt(), 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'public, max-age=3600',
+            'X-Robots-Tag' => 'noindex, follow',
         ]);
     }
 }

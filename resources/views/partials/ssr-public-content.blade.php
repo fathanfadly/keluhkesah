@@ -116,7 +116,6 @@
                     <a href="{{ route('legal.terms') }}">Syarat &amp; Ketentuan</a>
                     <a href="{{ route('legal.privacy') }}">Kebijakan Privasi</a>
                     <a href="{{ route('legal.refund') }}">Kebijakan Pengembalian</a>
-                    <a href="{{ route('seo.sitemap') }}">Sitemap</a>
                 </nav>
             </div>
         </footer>
