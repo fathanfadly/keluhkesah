@@ -242,6 +242,17 @@ class PaymentService
             }
         }
 
+        // A merchant can have active channels even when DOKU rejects the unrestricted checkout.
+        // Try each configured alternative separately so an unavailable channel cannot block the others.
+        foreach (config('sales.payment.doku.fallback_method_types', []) as $fallbackMethod) {
+            if (! $this->isDokuChannelRejected($response)) {
+                break;
+            }
+
+            $payload['payment']['payment_method_types'] = [$fallbackMethod];
+            $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
+        }
+
         $data = $response->json() ?? [];
         $paymentUrl = (string) data_get($data, 'response.payment.url', '');
 

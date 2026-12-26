@@ -227,6 +227,59 @@ class DokuPaymentAndAfterPaymentTest extends TestCase
         $this->assertArrayNotHasKey('customer', $lastRequest);
     }
 
+    #[TestWith(['VIRTUAL_ACCOUNT_BNI'])]
+    #[TestWith(['EMONEY_DOKU'])]
+    public function test_doku_checkout_recovers_using_explicit_active_merchant_channel(string $availableMethod): void
+    {
+        $business = $this->createBusinessForDokuRecovery('all');
+        $url = 'https://checkout.doku.com/checkout-link-v2/active-channel';
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.doku.com/checkout/v1/payment' => function ($request) use ($availableMethod, $url) {
+                return ($request->data()['payment']['payment_method_types'] ?? null) === [$availableMethod]
+                    ? Http::response(['response' => ['payment' => ['url' => $url, 'token_id' => 'active-channel']]])
+                    : Http::response(['message' => ['PLEASE USE ANOTHER PAYMENT METHOD']], 400);
+            },
+        ]);
+
+        $this->actingAs($business->user)
+            ->post(route('businesses.checkout', $business), ['plan_code' => 'digital_pdf'])
+            ->assertRedirect($url);
+
+        $order = Order::where('business_id', $business->id)->sole();
+        $this->assertSame($url, $order->payment_url);
+        $this->assertSame(Order::STATUS_PENDING, $order->status);
+        $lastRequest = Http::recorded()->last()[0]->data();
+        $this->assertSame([$availableMethod], $lastRequest['payment']['payment_method_types']);
+        $this->assertSame($order->order_number, $lastRequest['order']['invoice_number']);
+        $this->assertSame((int) $order->amount, $lastRequest['order']['amount']);
+        Http::assertSentCount($availableMethod === 'VIRTUAL_ACCOUNT_BNI' ? 4 : 5);
+    }
+
+    public function test_doku_checkout_stops_after_server_error_during_explicit_channel_fallback(): void
+    {
+        $business = $this->createBusinessForDokuRecovery('all');
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.doku.com/checkout/v1/payment' => Http::sequence()
+                ->push(['message' => ['PLEASE USE ANOTHER PAYMENT METHOD']], 400)
+                ->push(['message' => ['PLEASE USE ANOTHER PAYMENT METHOD']], 400)
+                ->push(['message' => ['PLEASE USE ANOTHER PAYMENT METHOD']], 400)
+                ->pushStatus(503),
+        ]);
+
+        $response = $this->actingAs($business->user)
+            ->post(route('businesses.checkout', $business), ['plan_code' => 'digital_pdf']);
+
+        $order = Order::where('business_id', $business->id)->sole();
+        $response->assertRedirect(route('businesses.qr', $business))
+            ->assertSessionHas('error', 'Pembayaran online belum dapat dimulai. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$order->order_number.'.');
+        $this->assertNull($order->payment_url);
+        Http::assertSentCount(4);
+    }
+
     public function test_doku_checkout_keeps_order_unpaid_after_all_channels_are_rejected(): void
     {
         $business = $this->createBusinessForDokuRecovery('qris_ewallet');
@@ -247,7 +300,7 @@ class DokuPaymentAndAfterPaymentTest extends TestCase
         $this->assertSame(Order::STATUS_PENDING, $order->status);
         $this->assertNull($order->payment_url);
         $this->assertSame(Business::PAYMENT_UNPAID, $business->fresh()->payment_status);
-        Http::assertSentCount(4);
+        Http::assertSentCount(6);
     }
 
     #[TestWith([401])]

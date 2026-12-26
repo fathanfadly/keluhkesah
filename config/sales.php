@@ -112,6 +112,10 @@ return [
             'client_id' => env('DOKU_CLIENT_ID', ''),
             'secret_key' => env('DOKU_SECRET_KEY', ''),
             'payment_scope' => env('DOKU_PAYMENT_SCOPE', 'all'), // all | qris_only | qris_ewallet
+            'fallback_method_types' => array_slice(array_values(array_unique(array_intersect(
+                array_map('trim', explode(',', (string) env('DOKU_FALLBACK_METHOD_TYPES', 'VIRTUAL_ACCOUNT_BNI,EMONEY_DOKU'))),
+                ['VIRTUAL_ACCOUNT_BNI', 'VIRTUAL_ACCOUNT_BRI', 'VIRTUAL_ACCOUNT_DOKU', 'EMONEY_DOKU'],
+            ))), 0, 2),
             'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 60), // default DOKU 60 menit
         ],
     ],
