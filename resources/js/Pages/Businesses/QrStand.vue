@@ -6,6 +6,7 @@ import GoogleIcon from '@/Components/GoogleIcon.vue';
 import { renderStandCardToPng, renderStandCardToPdf } from '@/Utils/standCardRenderer';
 import {
     ArrowLeft,
+    ArrowRight,
     Download,
     Printer,
     Copy,
@@ -57,6 +58,23 @@ const page = usePage();
 const isStaff = computed(() => Boolean(page.props.auth?.user?.is_staff));
 const isDemo = computed(() => Boolean(page.props.auth?.user?.is_demo));
 const remainingQuota = computed(() => Number(page.props.auth?.user?.digital_qr_quota || 0));
+
+const isOnboardingFlow = computed(
+    () => !props.business.is_unlocked && !isStaff.value && !isDemo.value,
+);
+
+const shouldStartAtPaymentStep =
+    ['return', 'pending', 'failed'].includes(props.paymentReturnState || '') ||
+    props.latestOrder?.status === 'waiting_verification' ||
+    Boolean(props.latestOrder?.payment_url) ||
+    Boolean(page.props.flash?.error);
+
+const onboardingStep = ref(shouldStartAtPaymentStep ? 2 : 1);
+
+const goToOnboardingStep = (step) => {
+    onboardingStep.value = step;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
 
 const formatRupiah = (amount) =>
     new Intl.NumberFormat('id-ID', {
@@ -235,6 +253,10 @@ const pdfLayouts = [
 ];
 
 const scrollToCheckout = () => {
+    if (isOnboardingFlow.value) {
+        goToOnboardingStep(2);
+        return;
+    }
     const el = document.getElementById('checkout-section');
     if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -923,8 +945,77 @@ const printStand = () => {
                 </div>
             </div>
 
-            <!-- Right: Checkout (if unpaid), Background Uploader, Template Picker, Downloads, Links, and Stats -->
+            <!-- Right: Guided 2-Step Onboarding (when unpaid) OR Full Workspace (when active) -->
             <div class="no-print space-y-6 lg:col-span-7">
+                <!-- Clean 2-Step Progress Bar for Unpaid Customers -->
+                <nav
+                    v-if="isOnboardingFlow"
+                    aria-label="Tahap aktivasi stand QR"
+                    class="grid grid-cols-2 gap-2.5 rounded-2xl border border-stone-200/90 bg-white p-2 shadow-2xs"
+                >
+                    <button
+                        type="button"
+                        @click="onboardingStep = 1"
+                        class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all"
+                        :class="
+                            onboardingStep === 1
+                                ? 'bg-[#26463B] text-white shadow-xs'
+                                : 'bg-stone-50/80 text-stone-700 hover:bg-stone-100'
+                        "
+                    >
+                        <span
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-extrabold"
+                            :class="
+                                onboardingStep === 1
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-emerald-100 text-emerald-800'
+                            "
+                        >
+                            1
+                        </span>
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold">Desain Stand QR</div>
+                            <div
+                                class="truncate text-[11px]"
+                                :class="onboardingStep === 1 ? 'text-emerald-100' : 'text-stone-500'"
+                            >
+                                Pilih template &amp; background
+                            </div>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="onboardingStep = 2"
+                        class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all"
+                        :class="
+                            onboardingStep === 2
+                                ? 'bg-[#26463B] text-white shadow-xs'
+                                : 'bg-stone-50/80 text-stone-700 hover:bg-stone-100'
+                        "
+                    >
+                        <span
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-extrabold"
+                            :class="
+                                onboardingStep === 2
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-stone-200 text-stone-700'
+                            "
+                        >
+                            2
+                        </span>
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold">Pembayaran &amp; Aktifkan</div>
+                            <div
+                                class="truncate text-[11px]"
+                                :class="onboardingStep === 2 ? 'text-emerald-100' : 'text-stone-500'"
+                            >
+                                Pilih paket &amp; buka unduhan
+                            </div>
+                        </div>
+                    </button>
+                </nav>
+
                 <!-- After-Payment: Fresh Paid Confirmation Hub (right after DOKU/manual settlement) -->
                 <section
                     v-if="paymentReturnState === 'success' && business.is_unlocked && !isStaff && activePaidOrder"
@@ -1118,9 +1209,9 @@ const printStand = () => {
                     </div>
                 </section>
 
-                <!-- Web Self-Service Paywall & Activation Card (or Physical Upgrade Form) -->
+                <!-- Web Self-Service Paywall & Activation Card (Step 2 when unpaid, or Physical Upgrade Form) -->
                 <section
-                    v-else-if="!business.is_unlocked || showPhysicalUpsellForm"
+                    v-else-if="(isOnboardingFlow && onboardingStep === 2) || showPhysicalUpsellForm"
                     id="checkout-section"
                     class="overflow-hidden rounded-2xl border-2 border-emerald-800/20 bg-gradient-to-br from-emerald-50/80 via-white to-stone-50 p-5 shadow-sm sm:p-6"
                 >
@@ -1342,6 +1433,16 @@ const printStand = () => {
                         </div>
 
                         <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                            <button
+                                v-if="isOnboardingFlow"
+                                type="button"
+                                @click="goToOnboardingStep(1)"
+                                class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-3 text-xs font-bold text-stone-700 transition hover:bg-stone-50 sm:w-auto"
+                            >
+                                <ArrowLeft class="h-3.5 w-3.5" />
+                                <span>Kembali ke Desain</span>
+                            </button>
+
                             <button
                                 type="submit"
                                 :disabled="checkoutForm.processing"
@@ -1659,8 +1760,11 @@ const printStand = () => {
                     </div>
                 </section>
 
-                <!-- Background & Template Customizer -->
-                <section class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6">
+                <!-- Background & Template Customizer (Step 1 in Onboarding Flow, or Always Visible when Unlocked) -->
+                <section
+                    v-if="!isOnboardingFlow || onboardingStep === 1"
+                    class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6"
+                >
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
                             <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
@@ -1914,104 +2018,106 @@ const printStand = () => {
                         </div>
                     </div>
 
-                    <!-- PDF Ready-to-Print Layout Picker & Primary Download -->
-                    <div id="pdf-download-section" class="mt-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
-                                <FileDown class="h-4 w-4 text-emerald-700" />
-                                <span class="text-xs font-extrabold text-stone-900">
-                                    Unduh PDF Siap Print (Tinggal Cetak & Tempel)
+                    <!-- Step 1 Next CTA when Unpaid -->
+                    <div
+                        v-if="isOnboardingFlow"
+                        class="mt-6 flex flex-col gap-3 border-t border-stone-100 pt-5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <p class="text-xs text-stone-500">
+                            Desain sudah cocok? Lanjut ke langkah pembayaran untuk mengaktifkan QR &amp; membuka file cetak HD.
+                        </p>
+                        <button
+                            type="button"
+                            @click="goToOnboardingStep(2)"
+                            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800"
+                        >
+                            <span>Lanjut ke Pembayaran</span>
+                            <ArrowRight class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <!-- Download Controls (ONLY shown when business is unlocked or viewed by staff) -->
+                    <template v-if="business.is_unlocked">
+                        <!-- PDF Ready-to-Print Layout Picker & Primary Download -->
+                        <div id="pdf-download-section" class="mt-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <FileDown class="h-4 w-4 text-emerald-700" />
+                                    <span class="text-xs font-extrabold text-stone-900">
+                                        Unduh PDF Siap Print (Tinggal Cetak & Tempel)
+                                    </span>
+                                </div>
+                                <span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                                    Garis Potong Otomatis
                                 </span>
                             </div>
-                            <span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
-                                Garis Potong Otomatis
-                            </span>
-                        </div>
 
-                        <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <button
+                                    v-for="lay in pdfLayouts"
+                                    :key="lay.id"
+                                    type="button"
+                                    @click="pdfLayout = lay.id"
+                                    class="rounded-xl border px-3 py-2 text-left transition-all"
+                                    :class="
+                                        pdfLayout === lay.id
+                                            ? 'border-emerald-700 bg-white ring-2 ring-emerald-600/20'
+                                            : 'border-stone-200/80 bg-white/70 hover:border-stone-300'
+                                    "
+                                >
+                                    <div class="text-[11px] font-extrabold text-stone-900">{{ lay.label }}</div>
+                                    <div class="mt-0.5 text-[10px] leading-snug text-stone-500">{{ lay.desc }}</div>
+                                </button>
+                            </div>
+
                             <button
-                                v-for="lay in pdfLayouts"
-                                :key="lay.id"
                                 type="button"
-                                @click="pdfLayout = lay.id"
-                                class="rounded-xl border px-3 py-2 text-left transition-all"
-                                :class="
-                                    pdfLayout === lay.id
-                                        ? 'border-emerald-700 bg-white ring-2 ring-emerald-600/20'
-                                        : 'border-stone-200/80 bg-white/70 hover:border-stone-300'
-                                "
+                                :disabled="exportingPdf"
+                                @click="downloadStandPdf"
+                                class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#26463B] px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 disabled:opacity-60"
                             >
-                                <div class="text-[11px] font-extrabold text-stone-900">{{ lay.label }}</div>
-                                <div class="mt-0.5 text-[10px] leading-snug text-stone-500">{{ lay.desc }}</div>
+                                <FileDown class="h-4 w-4 text-[#F2EBE0]" />
+                                <span>
+                                    {{
+                                        exportingPdf
+                                            ? 'Menyusun PDF Siap Cetak...'
+                                            : 'Unduh PDF Siap Print (A4 / A5)'
+                                    }}
+                                </span>
                             </button>
                         </div>
 
-                        <button
-                            type="button"
-                            :disabled="exportingPdf"
-                            @click="downloadStandPdf"
-                            class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
-                            :class="
-                                business.is_unlocked
-                                    ? 'bg-[#26463B] hover:bg-emerald-800'
-                                    : 'bg-amber-600 hover:bg-amber-700'
-                            "
-                        >
-                            <Lock v-if="!business.is_unlocked" class="h-4 w-4" />
-                            <FileDown v-else class="h-4 w-4 text-[#F2EBE0]" />
-                            <span>
-                                {{
-                                    !business.is_unlocked
-                                        ? 'Aktifkan Paket untuk Unduh PDF Siap Print'
-                                        : exportingPdf
-                                          ? 'Menyusun PDF Siap Cetak...'
-                                          : 'Unduh PDF Siap Print (A4 / A5)'
-                                }}
-                            </span>
-                        </button>
-                    </div>
+                        <!-- Other Action Buttons: Full Stand Poster PNG + Print -->
+                        <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <button
+                                type="button"
+                                :disabled="exportingStand"
+                                @click="downloadStandPng"
+                                class="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 disabled:opacity-60"
+                            >
+                                <ImageDown class="h-4 w-4" />
+                                <span>
+                                    {{
+                                        exportingStand
+                                            ? 'Merender Poster HD...'
+                                            : 'Unduh Poster (PNG HD)'
+                                    }}
+                                </span>
+                            </button>
 
-                    <!-- Other Action Buttons: Full Stand Poster PNG + Print -->
-                    <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <button
-                            type="button"
-                            :disabled="exportingStand"
-                            @click="downloadStandPng"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors disabled:opacity-60"
-                            :class="
-                                business.is_unlocked
-                                    ? 'bg-emerald-700 hover:bg-emerald-800'
-                                    : 'bg-amber-600 hover:bg-amber-700'
-                            "
-                        >
-                            <Lock v-if="!business.is_unlocked" class="h-4 w-4" />
-                            <ImageDown v-else class="h-4 w-4" />
-                            <span>
-                                {{
-                                    !business.is_unlocked
-                                        ? 'Aktifkan untuk Unduh PNG HD'
-                                        : exportingStand
-                                          ? 'Merender Poster HD...'
-                                          : 'Unduh Poster (PNG HD)'
-                                }}
-                            </span>
-                        </button>
+                            <button
+                                type="button"
+                                @click="printStand"
+                                class="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-900 shadow-2xs transition-colors hover:bg-stone-50"
+                            >
+                                <Printer class="h-4 w-4 text-stone-700" />
+                                Cetak Langsung (Browser Print)
+                            </button>
+                        </div>
 
-                        <button
-                            type="button"
-                            @click="printStand"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-900 shadow-2xs transition-colors hover:bg-stone-50"
-                        >
-                            <Lock v-if="!business.is_unlocked" class="h-4 w-4 text-amber-600" />
-                            <Printer v-else class="h-4 w-4 text-stone-700" />
-                            {{ business.is_unlocked ? 'Cetak Langsung (Browser Print)' : 'Aktifkan untuk Cetak Stand' }}
-                        </button>
-                    </div>
-
-                    <!-- Secondary Actions: Raw QR Code only -->
-                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
-                        <span class="text-[11px] font-semibold text-stone-500">Butuh kotak QR-nya saja?</span>
-                        <template v-if="business.is_unlocked">
+                        <!-- Secondary Actions: Raw QR Code only -->
+                        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+                            <span class="text-[11px] font-semibold text-stone-500">Butuh kotak QR-nya saja?</span>
                             <a
                                 :href="downloadUrl('svg')"
                                 class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
@@ -2027,21 +2133,15 @@ const printStand = () => {
                                 <Download class="h-3.5 w-3.5 text-emerald-700" />
                                 QR PNG
                             </a>
-                        </template>
-                        <button
-                            v-else
-                            type="button"
-                            @click="scrollToCheckout"
-                            class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                        >
-                            <Lock class="h-3.5 w-3.5" />
-                            Unduhan SVG/PNG terbuka otomatis setelah aktivasi
-                        </button>
-                    </div>
+                        </div>
+                    </template>
                 </section>
 
-                <!-- Link & Google Destination Details -->
-                <section class="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6">
+                <!-- Link & Google Destination Details (Only shown when active or demo/staff) -->
+                <section
+                    v-if="!isOnboardingFlow"
+                    class="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6"
+                >
                     <div>
                         <label class="text-xs font-bold tracking-wider text-stone-500 uppercase">
                             Link Scan QR (Bisa Dibagikan via WhatsApp / Bio IG)
@@ -2109,8 +2209,11 @@ const printStand = () => {
                     </div>
                 </section>
 
-                <!-- Business Performance Metrics -->
-                <section class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6">
+                <!-- Business Performance Metrics (Only shown when active or demo/staff) -->
+                <section
+                    v-if="!isOnboardingFlow"
+                    class="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs sm:p-6"
+                >
                     <h2 class="mb-4 text-base font-bold text-stone-900">Statistik Usaha Ini</h2>
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div class="rounded-xl bg-stone-50 p-3.5">
