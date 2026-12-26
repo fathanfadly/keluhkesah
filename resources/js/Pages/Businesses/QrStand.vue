@@ -1350,10 +1350,10 @@ const printStand = () => {
                                 <Sparkles class="h-4 w-4" />
                                 {{
                                     checkoutForm.processing
-                                        ? 'Memproses Tagihan...'
+                                        ? 'Membuka Pembayaran...'
                                         : paymentDriver === 'doku'
-                                          ? `Bayar Otomatis (${formatRupiah(selectedPlanObj?.price ?? 0)})`
-                                          : `Buat Tagihan (${formatRupiah(selectedPlanObj?.price ?? 0)})`
+                                          ? `Bayar Sekarang — ${formatRupiah(selectedPlanObj?.price ?? 0)}`
+                                          : `Buat Tagihan — ${formatRupiah(selectedPlanObj?.price ?? 0)}`
                                 }}
                             </button>
 
@@ -1362,7 +1362,7 @@ const printStand = () => {
                                 :href="latestOrder.payment_url"
                                 class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-4 py-3 text-xs font-bold text-white hover:bg-stone-800 sm:w-auto"
                             >
-                                Lanjutkan Pembayaran Gateway
+                                Lanjutkan Pembayaran
                                 <ExternalLink class="h-3.5 w-3.5" />
                             </a>
 
@@ -1386,10 +1386,10 @@ const printStand = () => {
                             <span>
                                 {{
                                     dokuPaymentScope === 'qris_only'
-                                        ? 'Mendukung QRIS (semua m-banking & e-wallet) • Aktivasi otomatis 24/7 via DOKU.'
+                                        ? 'Pembayaran aman via DOKU (QRIS semua m-banking & e-wallet) • Langsung aktif setelah lunas.'
                                         : dokuPaymentScope === 'qris_ewallet'
-                                          ? 'Mendukung QRIS (semua m-banking & e-wallet), OVO, DANA, dan ShopeePay • Aktivasi otomatis 24/7 via DOKU.'
-                                          : 'Pembayaran otomatis 24/7 via DOKU (QRIS, E-Wallet, Virtual Account & metode aktif lainnya).'
+                                          ? 'Pembayaran aman via DOKU (QRIS, OVO, DANA & ShopeePay) • Langsung aktif setelah lunas.'
+                                          : 'Pembayaran aman via DOKU (QRIS, E-Wallet, Virtual Account & lainnya) • Langsung aktif setelah lunas.'
                                 }}
                             </span>
                         </p>
