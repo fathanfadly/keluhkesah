@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -149,7 +150,7 @@ class PaymentService
             throw new RuntimeException('Konfigurasi DOKU_CLIENT_ID atau DOKU_SECRET_KEY belum lengkap.');
         }
 
-        $dueMinutes = max(15, (int) config('sales.payment.doku.payment_due_minutes', 1440));
+        $dueMinutes = max(15, (int) config('sales.payment.doku.payment_due_minutes', 60));
         $paymentBlock = [
             'payment_due_date' => $dueMinutes,
         ];
@@ -163,6 +164,11 @@ class PaymentService
         $cleanPhone = preg_replace('/\D+/', '', $rawPhone) ?: '';
         if (str_starts_with($cleanPhone, '0')) {
             $cleanPhone = '62'.substr($cleanPhone, 1);
+        }
+
+        $cleanPlanName = trim((string) preg_replace('/[^A-Za-z0-9\s\-\+\/]/', '', (string) $plan['name']));
+        if ($cleanPlanName === '') {
+            $cleanPlanName = 'Paket Layanan';
         }
 
         $customerBlock = array_filter([
@@ -193,8 +199,7 @@ class PaymentService
                 ]),
                 'line_items' => [
                     [
-                        'id' => (string) $plan['code'],
-                        'name' => mb_substr((string) $plan['name'], 0, 50),
+                        'name' => mb_substr($cleanPlanName, 0, 50),
                         'price' => (int) $order->amount,
                         'quantity' => 1,
                     ],
@@ -206,25 +211,62 @@ class PaymentService
 
         $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
 
-        // If a requested channel filter isn't active on the merchant's DOKU account,
-        // automatically fall back to letting DOKU display all active dashboard channels.
+        // If DOKU rejects a channel-filtered request (e.g. "PAYMENT CHANNEL IS INACTIVE" or
+        // "PLEASE USE ANOTHER PAYMENT METHOD" while QRIS/e-Wallet is still updating),
+        // retry once without payment_method_types so DOKU shows all active merchant channels.
         if (! $response->successful() && isset($payload['payment']['payment_method_types'])) {
-            $firstError = strtoupper($this->extractDokuErrorMessage($response));
-            if (str_contains($firstError, 'INACTIVE') || str_contains($firstError, 'CHANNEL')) {
-                unset($payload['payment']['payment_method_types']);
-                $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
+            unset($payload['payment']['payment_method_types']);
+            $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
+        }
+
+        // If DOKU still rejects with a 4xx payload/method error, retry once with DOKU's minimal
+        // official checkout schema (no line_items / callback_url_cancel, 60-min default expiry).
+        if (! $response->successful() && $response->status() >= 400 && $response->status() < 500) {
+            $errUpper = strtoupper($this->extractDokuErrorMessage($response));
+            if (str_contains($errUpper, 'ANOTHER PAYMENT METHOD') || str_contains($errUpper, 'INVALID')) {
+                $minimalPayload = [
+                    'order' => [
+                        'amount' => (int) $order->amount,
+                        'invoice_number' => $order->order_number,
+                        'currency' => 'IDR',
+                        'callback_url' => $payload['order']['callback_url'],
+                    ],
+                    'payment' => [
+                        'payment_due_date' => 60,
+                    ],
+                    'customer' => array_filter([
+                        'name' => $customerBlock['name'] ?? $user->name,
+                        'email' => $user->email,
+                        'phone' => $customerBlock['phone'] ?? null,
+                    ], fn ($value) => $value !== null && $value !== ''),
+                ];
+
+                $response = $this->sendDokuCheckoutRequest($minimalPayload, $clientId, $secretKey);
             }
         }
 
         if (! $response->successful()) {
             $err = $this->extractDokuErrorMessage($response);
+            $errCode = (string) (data_get($response->json(), 'error.code') ?: '');
+
+            Log::warning('DOKU Checkout API request failed', [
+                'order_number' => $order->order_number,
+                'base_url' => $this->dokuBaseUrl(),
+                'http_status' => $response->status(),
+                'doku_error_code' => $errCode,
+                'doku_error_message' => $err,
+                'response_body' => mb_substr($response->body(), 0, 500),
+            ]);
+
             if (str_contains(strtoupper($err), 'PAYMENT CHANNEL IS INACTIVE')) {
                 throw new RuntimeException(
-                    'Belum ada metode pembayaran yang aktif di akun DOKU Anda (PAYMENT CHANNEL IS INACTIVE). Buka DOKU Dashboard → Settings → Accept Payments / Payment Channels untuk mengaktifkan minimal 1 channel (misal QRIS / Virtual Account), atau pastikan verifikasi akun DOKU sudah selesai.'
+                    'Belum ada metode pembayaran yang aktif di akun DOKU Anda (PAYMENT CHANNEL IS INACTIVE). Cek DOKU Dashboard → Settings → Service.'
                 );
             }
 
-            throw new RuntimeException("Gagal membuat sesi pembayaran DOKU: {$err}");
+            $codeSuffix = $errCode !== '' ? " [{$errCode}]" : '';
+
+            throw new RuntimeException("Gagal membuat sesi pembayaran DOKU{$codeSuffix}: {$err}");
         }
 
         $data = $response->json() ?? [];

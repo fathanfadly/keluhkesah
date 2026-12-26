@@ -80,7 +80,7 @@ class DokuPaymentAndAfterPaymentTest extends TestCase
                 && ($request->header('Client-Id')[0] ?? '') === 'BRN-PROD-001'
                 && ($request->header('Signature')[0] ?? '') === $expectedSignature
                 && ($body['payment']['payment_method_types'] ?? null) === ['QRIS', 'EMONEY_OVO', 'EMONEY_SHOPEE_PAY', 'EMONEY_DANA']
-                && ($body['payment']['payment_due_date'] ?? null) === 1440
+                && ($body['payment']['payment_due_date'] ?? null) === 60
                 && str_contains((string) ($body['order']['callback_url'] ?? ''), "businesses/{$business->id}/qr")
                 && str_contains((string) ($body['order']['callback_url'] ?? ''), 'payment=return')
                 && str_contains((string) ($body['order']['callback_url_cancel'] ?? ''), 'payment=failed');

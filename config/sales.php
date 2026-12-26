@@ -112,7 +112,7 @@ return [
             'client_id' => env('DOKU_CLIENT_ID', ''),
             'secret_key' => env('DOKU_SECRET_KEY', ''),
             'payment_scope' => env('DOKU_PAYMENT_SCOPE', 'all'), // all | qris_only | qris_ewallet
-            'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 1440), // 24 jam
+            'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 60), // default DOKU 60 menit
         ],
     ],
 
