@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import {
@@ -18,6 +18,8 @@ import {
     Search,
     Plus,
     ChevronDown,
+    ChevronLeft,
+    ChevronRight,
     Package,
     Truck,
     Wifi,
@@ -28,10 +30,17 @@ const props = defineProps({
     stats: { type: Object, required: true },
     pendingVerifications: { type: Array, default: () => [] },
     physicalQueue: { type: Array, default: () => [] },
-    orders: { type: Array, default: () => [] },
+    orders: { type: Object, default: () => ({ data: [], current_page: 1, last_page: 1, total: 0 }) },
     filters: { type: Object, default: () => ({ channel: 'all', status: 'all', q: '' }) },
     handoffSummary: { type: Object, default: null },
 });
+
+const orderItems = computed(() => props.orders?.data || []);
+
+const goToOrdersPage = (url) => {
+    if (!url) return;
+    router.get(url, {}, { preserveState: true, preserveScroll: true });
+};
 
 const channel = ref(props.filters.channel || 'all');
 const status = ref(props.filters.status || 'all');
@@ -319,6 +328,16 @@ const channelLabel = (ch, platform) => {
                         <div v-if="pv.payment_proof_note" class="mt-1.5 rounded-lg bg-stone-50 px-2.5 py-1.5 text-xs text-stone-700">
                             Catatan Bukti: <span class="font-semibold">{{ pv.payment_proof_note }}</span>
                         </div>
+                        <a
+                            v-if="pv.payment_proof_url"
+                            :href="pv.payment_proof_url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-bold text-sky-800 hover:bg-sky-100"
+                        >
+                            <span>Lihat Foto Bukti Transfer</span>
+                            <ExternalLink class="h-3 w-3" />
+                        </a>
                     </div>
 
                     <div class="flex w-full shrink-0 items-center gap-2 sm:w-auto">
@@ -563,7 +582,7 @@ const channelLabel = (ch, platform) => {
                 </form>
             </div>
 
-            <div v-if="orders.length === 0" class="px-5 py-14 text-center">
+            <div v-if="orderItems.length === 0" class="px-5 py-14 text-center">
                 <p class="text-sm font-semibold text-stone-800">Belum ada transaksi yang sesuai filter</p>
                 <p class="mt-1 text-xs text-stone-500">
                     Transaksi dari Door-to-Door, Marketplace, dan Web Self-Service akan muncul otomatis di sini.
@@ -574,7 +593,7 @@ const channelLabel = (ch, platform) => {
                 <!-- Mobile Order Card List -->
                 <div class="divide-y divide-stone-100 md:hidden">
                     <div
-                        v-for="o in orders"
+                        v-for="o in orderItems"
                         :key="`m-${o.id}`"
                         class="space-y-3 p-4"
                     >
@@ -680,7 +699,7 @@ const channelLabel = (ch, platform) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-stone-100">
-                            <tr v-for="o in orders" :key="o.id" class="transition-colors hover:bg-stone-50/70">
+                            <tr v-for="o in orderItems" :key="o.id" class="transition-colors hover:bg-stone-50/70">
                                 <td class="py-3.5 pr-3 pl-5 align-top">
                                     <div class="font-mono font-bold text-stone-950">{{ o.order_number }}</div>
                                     <div class="mt-0.5 text-[11px] font-semibold text-stone-600">
@@ -722,6 +741,17 @@ const channelLabel = (ch, platform) => {
                                     >
                                         {{ o.status === 'paid' ? 'Lunas' : o.status }}
                                     </span>
+                                    <div v-if="o.payment_proof_url" class="mt-1">
+                                        <a
+                                            :href="o.payment_proof_url"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 hover:underline"
+                                        >
+                                            <span>Foto Bukti</span>
+                                            <ExternalLink class="h-2.5 w-2.5" />
+                                        </a>
+                                    </div>
                                 </td>
 
                                 <td class="py-3.5 pr-5 pl-3 text-right align-top">
@@ -771,6 +801,36 @@ const channelLabel = (ch, platform) => {
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div
+                    v-if="orders.last_page > 1"
+                    class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/80 bg-stone-50/40 px-4 py-3 sm:px-5"
+                >
+                    <span class="text-xs font-medium text-stone-500">
+                        Menampilkan {{ orders.from || 1 }}–{{ orders.to || orderItems.length }} dari {{ orders.total }} transaksi (Halaman {{ orders.current_page }}/{{ orders.last_page }})
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            :disabled="!orders.prev_page_url"
+                            @click="goToOrdersPage(orders.prev_page_url)"
+                            class="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 shadow-2xs transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                            <ChevronLeft class="h-3.5 w-3.5" />
+                            <span>Sebelumnya</span>
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="!orders.next_page_url"
+                            @click="goToOrdersPage(orders.next_page_url)"
+                            class="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 shadow-2xs transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                            <span>Berikutnya</span>
+                            <ChevronRight class="h-3.5 w-3.5" />
+                        </button>
+                    </div>
                 </div>
             </template>
         </section>

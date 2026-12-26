@@ -72,6 +72,7 @@ class Order extends Model
         'external_ref',
         'payment_url',
         'payment_proof_note',
+        'payment_proof_path',
         'paid_at',
         'notes',
     ];
@@ -113,6 +114,15 @@ class Order extends Model
     {
         return $this->fulfillment_type === self::FULFILLMENT_TYPE_PHYSICAL_NFC
             || in_array($this->plan_code, ['acrylic_nfc', 'acrylic_nfc_single', 'acrylic_stand'], true);
+    }
+
+    public function paymentProofUrl(): ?string
+    {
+        if (! $this->payment_proof_path) {
+            return null;
+        }
+
+        return route('orders.payment-proof', $this);
     }
 
     public function markAsPaid(?string $paymentMethod = null, ?string $externalRef = null): void

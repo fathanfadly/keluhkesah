@@ -291,6 +291,16 @@ const channelBadgeClass = (ch) => {
                         <p v-if="pv.payment_proof_note" class="mt-0.5 text-[11px] text-stone-500">
                             Catatan: {{ pv.payment_proof_note }}
                         </p>
+                        <a
+                            v-if="pv.payment_proof_url"
+                            :href="pv.payment_proof_url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100"
+                        >
+                            <span>Lihat Foto Bukti Transfer</span>
+                            <ExternalLink class="h-3 w-3" />
+                        </a>
                     </div>
                     <div class="flex items-center gap-2">
                         <button

@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class DemoSessionController extends Controller
@@ -25,12 +26,23 @@ class DemoSessionController extends Controller
     {
         // Opportunistically clean up expired demo accounts (>24h old)
         User::query()
+            ->with('businesses:id,user_id,logo_path,background_path')
             ->where('is_demo', true)
             ->whereNotNull('demo_expires_at')
             ->where('demo_expires_at', '<', now())
             ->limit(25)
             ->get()
-            ->each(fn (User $expired) => $expired->delete());
+            ->each(function (User $expired): void {
+                foreach ($expired->businesses as $biz) {
+                    if ($biz->logo_path) {
+                        Storage::disk('public')->delete($biz->logo_path);
+                    }
+                    if ($biz->background_path) {
+                        Storage::disk('public')->delete($biz->background_path);
+                    }
+                }
+                $expired->delete();
+            });
 
         $demoUser = DB::transaction(function () use ($insightService): User {
             $token = Str::lower(Str::random(10));
@@ -142,6 +154,15 @@ class DemoSessionController extends Controller
         $request->session()->regenerateToken();
 
         if ($user && $user->isDemo()) {
+            $user->load('businesses:id,user_id,logo_path,background_path');
+            foreach ($user->businesses as $biz) {
+                if ($biz->logo_path) {
+                    Storage::disk('public')->delete($biz->logo_path);
+                }
+                if ($biz->background_path) {
+                    Storage::disk('public')->delete($biz->background_path);
+                }
+            }
             $user->delete();
         }
 

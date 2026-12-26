@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -85,6 +86,15 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         if ($user && $user->isDemo()) {
+            $user->load('businesses:id,user_id,logo_path,background_path');
+            foreach ($user->businesses as $biz) {
+                if ($biz->logo_path) {
+                    Storage::disk('public')->delete($biz->logo_path);
+                }
+                if ($biz->background_path) {
+                    Storage::disk('public')->delete($biz->background_path);
+                }
+            }
             $user->delete();
         }
 

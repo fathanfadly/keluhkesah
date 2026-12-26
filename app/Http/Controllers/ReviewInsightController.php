@@ -2,12 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\AnalyzeBusinessReviewsJob;
+use App\Jobs\SyncGoogleReviewsJob;
 use App\Models\Business;
 use App\Models\GoogleReview;
 use App\Services\ComplaintInsightService;
 use App\Services\GoogleReviewSyncService;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -42,7 +48,23 @@ class ReviewInsightController extends Controller
             $selectedBusiness = $businesses->first();
         }
 
-        $reviews = collect();
+        $tab = $request->query('tab') === 'list' ? 'list' : 'summary';
+        $quickFilter = in_array($request->query('quick'), ['all', 'complaints', 'positive'], true)
+            ? (string) $request->query('quick')
+            : 'all';
+        $starFilter = in_array((string) $request->query('star'), ['1', '2', '3', '4', '5'], true)
+            ? (string) $request->query('star')
+            : 'all';
+        $sourceFilter = in_array($request->query('source'), ['all', 'google', 'internal'], true)
+            ? (string) $request->query('source')
+            : 'all';
+        $search = trim((string) $request->query('q', ''));
+
+        $reviewsPaginator = new LengthAwarePaginator([], 0, 15, 1, [
+            'path' => $request->url(),
+            'query' => $request->query(),
+        ]);
+
         $ratingDistribution = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
         $latestInsight = null;
         $stats = [
@@ -58,75 +80,129 @@ class ReviewInsightController extends Controller
         ];
 
         if ($selectedBusiness) {
-            $googleReviews = $selectedBusiness->googleReviews()
-                ->orderByRaw('COALESCE(published_at, created_at) DESC')
-                ->limit(150)
-                ->get()
-                ->map(fn (GoogleReview $r) => [
-                    'id' => 'g-'.$r->id,
-                    'raw_id' => $r->id,
-                    'origin' => 'google',
-                    'source' => $r->source,
-                    'author_name' => $r->author_name,
-                    'author_photo_url' => $r->author_photo_url,
-                    'rating' => $r->rating,
-                    'comment' => $r->comment,
-                    'owner_reply' => $r->owner_reply,
-                    'time_label' => $r->relative_time ?: ($r->published_at ?? $r->created_at)->diffForHumans(),
-                    'sort_timestamp' => ($r->published_at ?? $r->created_at)->getTimestamp(),
-                    'can_delete' => true,
-                ]);
+            // Exact SQL aggregates across ALL reviews (never truncated at 150)
+            $googleDist = DB::table('google_reviews')
+                ->selectRaw('rating, COUNT(*) as cnt')
+                ->where('business_id', $selectedBusiness->id)
+                ->groupBy('rating')
+                ->pluck('cnt', 'rating');
 
-            $internalFeedbacks = $selectedBusiness->reviewFeedbacks()
-                ->latest()
-                ->limit(100)
-                ->get()
-                ->map(fn ($fb) => [
-                    'id' => 'f-'.$fb->id,
-                    'raw_id' => $fb->id,
-                    'origin' => 'internal',
-                    'source' => 'qr_scan',
-                    'author_name' => $fb->reviewer_name ?: 'Pelanggan Anonim',
-                    'author_photo_url' => null,
-                    'rating' => (int) $fb->rating,
-                    'comment' => $fb->comment,
-                    'owner_reply' => null,
-                    'time_label' => $fb->created_at->diffForHumans(),
-                    'sort_timestamp' => $fb->created_at->getTimestamp(),
-                    'can_delete' => false,
-                ]);
+            $internalDist = DB::table('review_feedbacks')
+                ->selectRaw('rating, COUNT(*) as cnt')
+                ->where('business_id', $selectedBusiness->id)
+                ->groupBy('rating')
+                ->pluck('cnt', 'rating');
 
-            $reviews = $googleReviews
-                ->concat($internalFeedbacks)
-                ->sortByDesc('sort_timestamp')
-                ->values();
+            $storedGoogleCount = 0;
+            $internalFeedbackCount = 0;
+            $ratingWeightedSum = 0;
 
-            foreach ($reviews as $review) {
-                $star = max(1, min(5, (int) $review['rating']));
-                $ratingDistribution[$star]++;
+            for ($star = 1; $star <= 5; $star++) {
+                $gCount = (int) ($googleDist[$star] ?? 0);
+                $fCount = (int) ($internalDist[$star] ?? 0);
+                $storedGoogleCount += $gCount;
+                $internalFeedbackCount += $fCount;
+                $ratingDistribution[$star] = $gCount + $fCount;
+                $ratingWeightedSum += ($gCount + $fCount) * $star;
             }
 
-            $totalStored = $reviews->count();
-            $complaintsCount = $reviews->filter(fn (array $r) => $r['rating'] <= 3)->count();
-            $positiveCount = $reviews->filter(fn (array $r) => $r['rating'] >= 4)->count();
-            $neutralCount = $reviews->filter(fn (array $r) => $r['rating'] === 3)->count();
-            $negativeCount = $reviews->filter(fn (array $r) => $r['rating'] <= 2)->count();
+            $totalStored = $storedGoogleCount + $internalFeedbackCount;
+            $positiveCount = $ratingDistribution[5] + $ratingDistribution[4];
+            $neutralCount = $ratingDistribution[3];
+            $negativeCount = $ratingDistribution[2] + $ratingDistribution[1];
+            $complaintsCount = $neutralCount + $negativeCount;
 
             $stats = [
                 'google_rating' => $selectedBusiness->google_rating,
                 'google_reviews_total' => (int) $selectedBusiness->google_reviews_total,
-                'stored_google_count' => $googleReviews->count(),
-                'internal_feedback_count' => $internalFeedbacks->count(),
+                'stored_google_count' => $storedGoogleCount,
+                'internal_feedback_count' => $internalFeedbackCount,
                 'total_stored_reviews' => $totalStored,
                 'complaints_count' => $complaintsCount,
                 'complaints_percentage' => $totalStored > 0 ? round(($complaintsCount / $totalStored) * 100, 1) : 0.0,
-                'stored_avg_rating' => $totalStored > 0 ? round((float) $reviews->avg('rating'), 1) : null,
+                'stored_avg_rating' => $totalStored > 0 ? round($ratingWeightedSum / $totalStored, 1) : null,
                 'sentiment' => [
                     'positive' => $positiveCount,
                     'neutral' => $neutralCount,
                     'negative' => $negativeCount,
                 ],
             ];
+
+            // Server-side unified paginated reviews query (Google + Internal Scan QR)
+            $googleSub = DB::table('google_reviews')
+                ->where('business_id', $selectedBusiness->id)
+                ->selectRaw("
+                    id as raw_id,
+                    CAST('google' AS TEXT) as origin,
+                    CAST(source AS TEXT) as source,
+                    CAST(author_name AS TEXT) as author_name,
+                    CAST(author_photo_url AS TEXT) as author_photo_url,
+                    CAST(rating AS INTEGER) as rating,
+                    CAST(comment AS TEXT) as comment,
+                    CAST(owner_reply AS TEXT) as owner_reply,
+                    CAST(relative_time AS TEXT) as relative_time,
+                    COALESCE(published_at, created_at) as sort_at
+                ");
+
+            $internalSub = DB::table('review_feedbacks')
+                ->where('business_id', $selectedBusiness->id)
+                ->selectRaw("
+                    id as raw_id,
+                    CAST('internal' AS TEXT) as origin,
+                    CAST('qr_scan' AS TEXT) as source,
+                    CAST(COALESCE(NULLIF(reviewer_name, ''), 'Pelanggan Anonim') AS TEXT) as author_name,
+                    CAST(NULL AS TEXT) as author_photo_url,
+                    CAST(rating AS INTEGER) as rating,
+                    CAST(comment AS TEXT) as comment,
+                    CAST(NULL AS TEXT) as owner_reply,
+                    CAST(NULL AS TEXT) as relative_time,
+                    created_at as sort_at
+                ");
+
+            $unionQuery = $googleSub->unionAll($internalSub);
+
+            $reviewsPaginator = DB::query()
+                ->fromSub($unionQuery, 'unified_reviews')
+                ->when($sourceFilter !== 'all', fn ($q) => $q->where('origin', $sourceFilter))
+                ->when($starFilter !== 'all', function ($q) use ($starFilter): void {
+                    $q->where('rating', (int) $starFilter);
+                }, function ($q) use ($quickFilter): void {
+                    if ($quickFilter === 'complaints') {
+                        $q->where('rating', '<=', 3);
+                    } elseif ($quickFilter === 'positive') {
+                        $q->where('rating', '>=', 4);
+                    }
+                })
+                ->when($search !== '', function ($q) use ($search): void {
+                    $like = '%'.mb_strtolower($search).'%';
+                    $q->where(function ($sub) use ($like): void {
+                        $sub->whereRaw('LOWER(COALESCE(author_name, \'\')) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(COALESCE(comment, \'\')) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(COALESCE(owner_reply, \'\')) LIKE ?', [$like]);
+                    });
+                })
+                ->orderByDesc('sort_at')
+                ->orderByDesc('raw_id')
+                ->paginate(15)
+                ->withQueryString()
+                ->through(function (object $row): array {
+                    $isGoogle = $row->origin === 'google';
+                    $sortAt = $row->sort_at ? Carbon::parse($row->sort_at) : null;
+
+                    return [
+                        'id' => ($isGoogle ? 'g-' : 'f-').$row->raw_id,
+                        'raw_id' => (int) $row->raw_id,
+                        'origin' => $row->origin,
+                        'source' => $row->source,
+                        'author_name' => $row->author_name,
+                        'author_photo_url' => $row->author_photo_url,
+                        'rating' => (int) $row->rating,
+                        'comment' => $row->comment,
+                        'owner_reply' => $row->owner_reply,
+                        'time_label' => $row->relative_time ?: ($sortAt?->diffForHumans() ?? ''),
+                        'can_delete' => $isGoogle,
+                    ];
+                });
 
             $insightModel = $selectedBusiness->latestReviewInsight()->first();
             if ($insightModel) {
@@ -164,6 +240,9 @@ class ReviewInsightController extends Controller
                 'google_reviews_total' => (int) $b->google_reviews_total,
                 'google_sync_provider' => $b->google_sync_provider,
                 'google_sync_error' => $b->google_sync_error,
+                'google_sync_status' => $b->google_sync_status ?: Business::JOB_IDLE,
+                'ai_analysis_status' => $b->ai_analysis_status ?: Business::JOB_IDLE,
+                'ai_analysis_error' => $b->ai_analysis_error,
                 'google_last_synced_human' => $b->google_last_synced_at?->diffForHumans(),
                 'google_reviews_count' => (int) $b->google_reviews_count,
                 'review_feedbacks_count' => (int) $b->review_feedbacks_count,
@@ -178,9 +257,43 @@ class ReviewInsightController extends Controller
             'stats' => $stats,
             'ratingDistribution' => $ratingDistribution,
             'latestInsight' => $latestInsight,
-            'reviews' => $reviews,
+            'reviews' => [
+                'data' => $reviewsPaginator->items(),
+                'current_page' => $reviewsPaginator->currentPage(),
+                'last_page' => $reviewsPaginator->lastPage(),
+                'per_page' => $reviewsPaginator->perPage(),
+                'total' => $reviewsPaginator->total(),
+                'from' => $reviewsPaginator->firstItem(),
+                'to' => $reviewsPaginator->lastItem(),
+                'prev_page_url' => $reviewsPaginator->previousPageUrl(),
+                'next_page_url' => $reviewsPaginator->nextPageUrl(),
+            ],
+            'filters' => [
+                'tab' => $tab,
+                'quick' => $quickFilter,
+                'star' => $starFilter,
+                'source' => $sourceFilter,
+                'q' => $search,
+            ],
             'providerStatus' => $this->syncService->providerStatus(),
             'engineStatus' => $this->insightService->engineStatus(),
+        ]);
+    }
+
+    public function status(Business $business): JsonResponse
+    {
+        Gate::authorize('view', $business);
+
+        $latestInsightId = $business->latestReviewInsight()->value('id');
+
+        return response()->json([
+            'business_id' => $business->id,
+            'google_sync_status' => $business->google_sync_status ?: Business::JOB_IDLE,
+            'google_sync_error' => $business->google_sync_error,
+            'google_last_synced_human' => $business->google_last_synced_at?->diffForHumans(),
+            'ai_analysis_status' => $business->ai_analysis_status ?: Business::JOB_IDLE,
+            'ai_analysis_error' => $business->ai_analysis_error,
+            'latest_insight_id' => $latestInsightId,
         ]);
     }
 
@@ -193,15 +306,45 @@ class ReviewInsightController extends Controller
             'auto_analyze' => ['nullable', 'boolean'],
         ]);
 
-        try {
-            $result = $this->syncService->sync($business, $validated['provider'] ?? 'auto');
+        $provider = $validated['provider'] ?? 'auto';
+        $shouldAnalyze = array_key_exists('auto_analyze', $validated)
+            ? (bool) $validated['auto_analyze']
+            : true;
 
-            $shouldAnalyze = array_key_exists('auto_analyze', $validated)
-                ? (bool) $validated['auto_analyze']
-                : true;
+        // Production async queue path (prevents HTTP 504 timeouts for large review sets)
+        if (config('queue.default') !== 'sync') {
+            if ($business->isSyncInProgress()) {
+                return redirect()
+                    ->route('reviews.index', ['business' => $business->id])
+                    ->with('success', 'Sinkronisasi ulasan sedang berjalan di latar belakang. Mohon tunggu beberapa saat.');
+            }
+
+            $business->forceFill([
+                'google_sync_status' => Business::JOB_QUEUED,
+                'google_sync_error' => null,
+            ])->save();
+
+            SyncGoogleReviewsJob::dispatch($business->id, $provider, $shouldAnalyze);
+
+            return redirect()
+                ->route('reviews.index', ['business' => $business->id])
+                ->with('success', 'Sinkronisasi ulasan Google dimasukkan ke antrean latar belakang. Halaman akan otomatis diperbarui setelah selesai.');
+        }
+
+        try {
+            $result = $this->syncService->sync($business, $provider);
+
+            $business->forceFill([
+                'google_sync_status' => Business::JOB_IDLE,
+                'google_sync_error' => null,
+            ])->save();
 
             if ($shouldAnalyze && ($result['fetched_count'] > 0 || $business->googleReviews()->exists())) {
                 $this->insightService->generate($business);
+                $business->forceFill([
+                    'ai_analysis_status' => Business::JOB_IDLE,
+                    'ai_analysis_error' => null,
+                ])->save();
             }
 
             $providerLabel = match ($result['provider']) {
@@ -224,6 +367,11 @@ class ReviewInsightController extends Controller
                     )
                 );
         } catch (Throwable $e) {
+            $business->forceFill([
+                'google_sync_status' => Business::JOB_FAILED,
+                'google_sync_error' => mb_substr($e->getMessage(), 0, 500),
+            ])->save();
+
             return redirect()
                 ->route('reviews.index', ['business' => $business->id])
                 ->with('error', $e->getMessage());
@@ -238,8 +386,34 @@ class ReviewInsightController extends Controller
             'engine' => ['nullable', 'in:auto,gemini,openai,local'],
         ]);
 
-        $result = $this->insightService->generate($business, $validated['engine'] ?? 'auto');
+        $engine = $validated['engine'] ?? 'auto';
+
+        if (config('queue.default') !== 'sync') {
+            if ($business->isAnalysisInProgress()) {
+                return redirect()
+                    ->route('reviews.index', ['business' => $business->id])
+                    ->with('success', 'Analisis keluh kesah sedang berjalan di latar belakang. Mohon tunggu beberapa saat.');
+            }
+
+            $business->forceFill([
+                'ai_analysis_status' => Business::JOB_QUEUED,
+                'ai_analysis_error' => null,
+            ])->save();
+
+            AnalyzeBusinessReviewsJob::dispatch($business->id, $engine);
+
+            return redirect()
+                ->route('reviews.index', ['business' => $business->id])
+                ->with('success', 'Analisis keluh kesah dimasukkan ke antrean latar belakang. Rangkuman akan muncul otomatis setelah selesai.');
+        }
+
+        $result = $this->insightService->generate($business, $engine);
         $insight = $result['insight'];
+
+        $business->forceFill([
+            'ai_analysis_status' => Business::JOB_IDLE,
+            'ai_analysis_error' => null,
+        ])->save();
 
         $engineLabel = match ($insight->engine) {
             ComplaintInsightService::ENGINE_GEMINI => 'AI Gemini',

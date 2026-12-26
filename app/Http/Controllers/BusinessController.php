@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\Order;
 use App\Services\PaymentService;
 use App\Services\QrCodeService;
+use App\Services\SiteConfigService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -109,7 +110,7 @@ class BusinessController extends Controller
                 ->with('error', 'Mode Demo dibatasi maksimal 2 contoh usaha. Buat akun permanen untuk mendaftarkan usaha Anda sendiri.');
         }
 
-        $paywallActive = $user->isDemo() || (app(\App\Services\SiteConfigService::class)->webPaywallEnabled() && ! $user->isStaff());
+        $paywallActive = $user->isDemo() || (app(SiteConfigService::class)->webPaywallEnabled() && ! $user->isStaff());
         $usedQuota = false;
 
         $business = DB::transaction(function () use ($user, $data, $logoPath, $backgroundPath, $paywallActive, &$usedQuota): Business {
@@ -378,6 +379,7 @@ class BusinessController extends Controller
                 'payment_method' => $order->payment_method,
                 'payment_url' => $order->payment_url,
                 'payment_proof_note' => $order->payment_proof_note,
+                'payment_proof_url' => $order->paymentProofUrl(),
                 'fulfillment_type' => $order->fulfillment_type,
                 'fulfillment_status' => $order->fulfillment_status,
                 'is_physical_nfc' => $order->isPhysicalNfc(),
@@ -396,7 +398,7 @@ class BusinessController extends Controller
             ];
         };
 
-        $siteConfig = app(\App\Services\SiteConfigService::class);
+        $siteConfig = app(SiteConfigService::class);
         $validPaymentStates = ['return', 'pending', 'failed', 'success'];
 
         return Inertia::render('Businesses/QrStand', [

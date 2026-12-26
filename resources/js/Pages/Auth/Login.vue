@@ -1,8 +1,12 @@
 <script setup>
-import { ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowRight, Sparkles } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-vue-next';
 import BrandLogo from '@/Components/BrandLogo.vue';
+
+const page = usePage();
+const flashSuccess = computed(() => page.props.flash?.success);
+const flashError = computed(() => page.props.flash?.error);
 
 const form = useForm({
     email: '',
@@ -50,6 +54,21 @@ const submit = () => {
             </div>
 
             <div class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm sm:p-7">
+                <div
+                    v-if="flashSuccess"
+                    class="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900"
+                >
+                    <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>{{ flashSuccess }}</span>
+                </div>
+
+                <div
+                    v-if="flashError"
+                    class="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                >
+                    {{ flashError }}
+                </div>
+
                 <!-- Isolated Per-User Demo Trigger -->
                 <div class="mb-5 flex flex-col gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0 text-emerald-950">
@@ -86,7 +105,15 @@ const submit = () => {
                     </div>
 
                     <div>
-                        <label class="mb-1.5 block text-sm font-semibold text-stone-800">Kata Sandi</label>
+                        <div class="mb-1.5 flex items-center justify-between gap-2">
+                            <label class="block text-sm font-semibold text-stone-800">Kata Sandi</label>
+                            <Link
+                                href="/forgot-password"
+                                class="text-xs font-semibold text-emerald-700 hover:underline"
+                            >
+                                Lupa kata sandi?
+                            </Link>
+                        </div>
                         <input
                             v-model="form.password"
                             type="password"

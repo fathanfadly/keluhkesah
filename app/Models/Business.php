@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Business extends Model
@@ -50,6 +49,14 @@ class Business extends Model
 
     public const PAYMENT_COMPLIMENTARY = 'complimentary';
 
+    public const JOB_IDLE = 'idle';
+
+    public const JOB_QUEUED = 'queued';
+
+    public const JOB_RUNNING = 'running';
+
+    public const JOB_FAILED = 'failed';
+
     protected $fillable = [
         'user_id',
         'name',
@@ -64,6 +71,9 @@ class Business extends Model
         'google_last_synced_at',
         'google_sync_provider',
         'google_sync_error',
+        'google_sync_status',
+        'ai_analysis_status',
+        'ai_analysis_error',
         'google_oauth_email',
         'google_oauth_access_token',
         'google_oauth_refresh_token',
@@ -130,6 +140,16 @@ class Business extends Model
         return filled($this->google_oauth_refresh_token)
             && filled($this->google_gbp_account_name)
             && filled($this->google_gbp_location_name);
+    }
+
+    public function isSyncInProgress(): bool
+    {
+        return in_array($this->google_sync_status, [self::JOB_QUEUED, self::JOB_RUNNING], true);
+    }
+
+    public function isAnalysisInProgress(): bool
+    {
+        return in_array($this->ai_analysis_status, [self::JOB_QUEUED, self::JOB_RUNNING], true);
     }
 
     public function hasGoogleOAuthTokens(): bool

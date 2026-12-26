@@ -19,6 +19,7 @@ import {
     SlidersHorizontal,
     ChevronDown,
     Globe,
+    UserCog,
 } from 'lucide-vue-next';
 
 const page = usePage();
@@ -289,6 +290,16 @@ const exitDemoToRegister = () => {
                                 <div class="my-1.5 h-px bg-stone-100" />
 
                                 <Link
+                                    href="/profile"
+                                    role="menuitem"
+                                    @click="userMenuOpen = false"
+                                    class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100 hover:text-stone-950"
+                                >
+                                    <UserCog class="h-3.5 w-3.5 text-stone-400" />
+                                    <span>Pengaturan Akun</span>
+                                </Link>
+
+                                <Link
                                     href="/"
                                     role="menuitem"
                                     @click="userMenuOpen = false"
@@ -390,23 +401,33 @@ const exitDemoToRegister = () => {
                 </div>
 
                 <!-- Footer Actions -->
-                <div class="mt-3 grid grid-cols-2 gap-2 border-t border-stone-100 pt-3">
+                <div class="mt-3 space-y-2 border-t border-stone-100 pt-3">
                     <Link
-                        href="/"
+                        href="/profile"
                         @click="mobileMenuOpen = false"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                        class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-100"
                     >
-                        <Globe class="h-3.5 w-3.5 text-stone-400" />
-                        Halaman Depan
+                        <UserCog class="h-3.5 w-3.5 text-emerald-700" />
+                        Pengaturan Akun
                     </Link>
-                    <button
-                        type="button"
-                        @click="logout"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                    >
-                        <LogOut class="h-3.5 w-3.5" />
-                        Keluar
-                    </button>
+                    <div class="grid grid-cols-2 gap-2">
+                        <Link
+                            href="/"
+                            @click="mobileMenuOpen = false"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                        >
+                            <Globe class="h-3.5 w-3.5 text-stone-400" />
+                            Halaman Depan
+                        </Link>
+                        <button
+                            type="button"
+                            @click="logout"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                            <LogOut class="h-3.5 w-3.5" />
+                            Keluar
+                        </button>
+                    </div>
                 </div>
             </div>
         </header>

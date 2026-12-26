@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import GoogleIcon from '@/Components/GoogleIcon.vue';
@@ -24,6 +24,8 @@ import {
     MapPin,
     ArrowRight,
     BarChart3,
+    ChevronLeft,
+    ChevronRight,
     X,
 } from 'lucide-vue-next';
 
@@ -34,7 +36,11 @@ const props = defineProps({
     stats: { type: Object, required: true },
     ratingDistribution: { type: Object, required: true },
     latestInsight: { type: Object, default: null },
-    reviews: { type: Array, required: true },
+    reviews: { type: Object, required: true },
+    filters: {
+        type: Object,
+        default: () => ({ tab: 'summary', quick: 'all', star: 'all', source: 'all', q: '' }),
+    },
     providerStatus: { type: Object, required: true },
     engineStatus: { type: Object, required: true },
 });
@@ -44,7 +50,7 @@ const selectedBusiness = computed(
 );
 
 // Primary workspace tab: 'summary' | 'list'
-const activeTab = ref('summary');
+const activeTab = ref(props.filters?.tab === 'list' ? 'list' : 'summary');
 
 // Modals
 const showSettingsModal = ref(false);
@@ -58,24 +64,144 @@ const analyzing = ref(false);
 const bindingLocationKey = ref(null);
 const disconnecting = ref(false);
 
+const isSyncQueuedOrRunning = computed(() =>
+    ['queued', 'running'].includes(selectedBusiness.value?.google_sync_status || 'idle'),
+);
+const isAnalysisQueuedOrRunning = computed(() =>
+    ['queued', 'running'].includes(selectedBusiness.value?.ai_analysis_status || 'idle'),
+);
+const isBackgroundJobRunning = computed(
+    () => isSyncQueuedOrRunning.value || isAnalysisQueuedOrRunning.value,
+);
+
+let statusPollTimer = null;
+
+const stopStatusPolling = () => {
+    if (statusPollTimer) {
+        clearInterval(statusPollTimer);
+        statusPollTimer = null;
+    }
+};
+
+const pollBackgroundJobStatus = async () => {
+    if (!selectedBusiness.value) {
+        stopStatusPolling();
+        return;
+    }
+
+    try {
+        const res = await fetch(`/businesses/${selectedBusiness.value.id}/reviews/status`, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+        });
+
+        if (!res.ok) return;
+        const data = await res.json();
+        const stillSyncing = ['queued', 'running'].includes(data.google_sync_status);
+        const stillAnalyzing = ['queued', 'running'].includes(data.ai_analysis_status);
+
+        if (!stillSyncing && !stillAnalyzing) {
+            stopStatusPolling();
+            router.reload({ preserveScroll: true });
+        }
+    } catch {
+        // Retry on next interval
+    }
+};
+
+const startStatusPollingIfNeeded = () => {
+    stopStatusPolling();
+    if (isBackgroundJobRunning.value) {
+        statusPollTimer = setInterval(pollBackgroundJobStatus, 3000);
+    }
+};
+
+onMounted(() => {
+    startStatusPollingIfNeeded();
+});
+
+onBeforeUnmount(() => {
+    stopStatusPolling();
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+    }
+});
+
+watch(
+    () => [
+        selectedBusiness.value?.id,
+        selectedBusiness.value?.google_sync_status,
+        selectedBusiness.value?.ai_analysis_status,
+    ],
+    () => {
+        startStatusPollingIfNeeded();
+    },
+);
+
 // Progressive disclosure states for Summary tab
 const showAllComplaints = ref(false);
 const showAllRecommendations = ref(false);
 const expandedComplaintQuotes = ref({});
 
-// Filter & pagination states for Review List tab
-const quickFilter = ref('all'); // all | complaints | positive
-const starFilter = ref('all'); // all | 5 | 4 | 3 | 2 | 1
-const sourceFilter = ref('all'); // all | google | internal
-const searchQuery = ref('');
+// Server-driven filter & pagination states for Review List tab
+const quickFilter = ref(props.filters?.quick || 'all'); // all | complaints | positive
+const starFilter = ref(props.filters?.star || 'all'); // all | 5 | 4 | 3 | 2 | 1
+const sourceFilter = ref(props.filters?.source || 'all'); // all | google | internal
+const searchQuery = ref(props.filters?.q || '');
 const showDistribution = ref(false);
-const PAGE_SIZE = 10;
-const visibleCount = ref(PAGE_SIZE);
 const expandedComments = ref({});
+let searchDebounceTimer = null;
 
-watch([quickFilter, starFilter, sourceFilter, searchQuery], () => {
-    visibleCount.value = PAGE_SIZE;
-});
+watch(
+    () => props.filters,
+    (next) => {
+        if (!next) return;
+        quickFilter.value = next.quick || 'all';
+        starFilter.value = next.star || 'all';
+        sourceFilter.value = next.source || 'all';
+        searchQuery.value = next.q || '';
+        if (next.tab === 'list') {
+            activeTab.value = 'list';
+        }
+    },
+);
+
+const applyServerFilters = (overrides = {}) => {
+    if (!selectedBusiness.value) return;
+    const params = {
+        business: selectedBusiness.value.id,
+        tab: overrides.tab ?? 'list',
+        quick: overrides.quick ?? quickFilter.value,
+        star: overrides.star ?? starFilter.value,
+        source: overrides.source ?? sourceFilter.value,
+        q: (overrides.q ?? searchQuery.value).trim() || undefined,
+    };
+
+    if (params.quick === 'all') delete params.quick;
+    if (params.star === 'all') delete params.star;
+    if (params.source === 'all') delete params.source;
+
+    router.get('/reviews', params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+const handleSearchInput = () => {
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+        applyServerFilters();
+    }, 350);
+};
+
+const clearSearch = () => {
+    searchQuery.value = '';
+    applyServerFilters({ q: '' });
+};
 
 const hasSyncProviderReady = computed(() => {
     if (!selectedBusiness.value) return false;
@@ -187,21 +313,34 @@ const jumpToComplaints = () => {
     quickFilter.value = 'complaints';
     starFilter.value = 'all';
     activeTab.value = 'list';
+    applyServerFilters({ tab: 'list', quick: 'complaints', star: 'all' });
 };
 
 const selectQuickFilter = (val) => {
     quickFilter.value = val;
     starFilter.value = 'all';
+    applyServerFilters({ quick: val, star: 'all' });
 };
 
 const selectStarFromChart = (star) => {
     const str = String(star);
     if (starFilter.value === str) {
         starFilter.value = 'all';
+        applyServerFilters({ star: 'all' });
     } else {
         starFilter.value = str;
         quickFilter.value = 'all';
+        applyServerFilters({ star: str, quick: 'all' });
     }
+};
+
+const onStarSelectChange = () => {
+    quickFilter.value = 'all';
+    applyServerFilters({ quick: 'all', star: starFilter.value });
+};
+
+const onSourceSelectChange = () => {
+    applyServerFilters({ source: sourceFilter.value });
 };
 
 const resetFilters = () => {
@@ -209,6 +348,7 @@ const resetFilters = () => {
     starFilter.value = 'all';
     sourceFilter.value = 'all';
     searchQuery.value = '';
+    applyServerFilters({ quick: 'all', star: 'all', source: 'all', q: '' });
 };
 
 const hasActiveFilter = computed(
@@ -220,28 +360,13 @@ const hasActiveFilter = computed(
 );
 
 const positiveCount = computed(() => props.stats.sentiment?.positive || 0);
+const reviewItems = computed(() => props.reviews?.data || []);
+const totalFilteredReviews = computed(() => Number(props.reviews?.total || 0));
 
-const filteredReviews = computed(() => {
-    const q = searchQuery.value.trim().toLowerCase();
-
-    return props.reviews.filter((r) => {
-        if (starFilter.value !== 'all') {
-            if (r.rating !== Number(starFilter.value)) return false;
-        } else {
-            if (quickFilter.value === 'complaints' && r.rating > 3) return false;
-            if (quickFilter.value === 'positive' && r.rating < 4) return false;
-        }
-        if (sourceFilter.value !== 'all' && r.origin !== sourceFilter.value) return false;
-        if (q) {
-            const haystack = `${r.author_name} ${r.comment || ''} ${r.owner_reply || ''}`.toLowerCase();
-            if (!haystack.includes(q)) return false;
-        }
-        return true;
-    });
-});
-
-const paginatedReviews = computed(() => filteredReviews.value.slice(0, visibleCount.value));
-const remainingReviewsCount = computed(() => Math.max(0, filteredReviews.value.length - visibleCount.value));
+const goToReviewsPage = (url) => {
+    if (!url) return;
+    router.get(url, {}, { preserveState: true, preserveScroll: true });
+};
 
 const visibleComplaints = computed(() => {
     const list = props.latestInsight?.top_complaints || [];
@@ -398,11 +523,11 @@ const priorityLabel = (priority) => {
                         v-if="hasSyncProviderReady"
                         type="button"
                         @click="syncGoogleReviews"
-                        :disabled="syncing"
+                        :disabled="syncing || isSyncQueuedOrRunning"
                         class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-800 disabled:opacity-60 sm:flex-none sm:text-sm"
                     >
-                        <RefreshCw class="h-4 w-4 shrink-0" :class="syncing ? 'animate-spin' : ''" />
-                        <span>{{ syncing ? 'Menarik...' : 'Tarik Ulasan' }}</span>
+                        <RefreshCw class="h-4 w-4 shrink-0" :class="syncing || isSyncQueuedOrRunning ? 'animate-spin' : ''" />
+                        <span>{{ syncing || isSyncQueuedOrRunning ? 'Menarik...' : 'Tarik Ulasan' }}</span>
                     </button>
                     <a
                         v-else-if="providerStatus.google_business_oauth_configured"
@@ -433,6 +558,21 @@ const priorityLabel = (priority) => {
                     </button>
                 </div>
             </header>
+
+            <!-- Async Background Sync / Analysis Banner -->
+            <div
+                v-if="isBackgroundJobRunning"
+                class="mb-5 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs font-semibold text-emerald-950 shadow-2xs"
+            >
+                <RefreshCw class="h-4 w-4 shrink-0 animate-spin text-emerald-700" />
+                <span>
+                    {{
+                        isSyncQueuedOrRunning
+                            ? 'Sedang menarik ulasan Google di latar belakang... Halaman akan otomatis diperbarui saat selesai.'
+                            : 'Sedang menganalisis keluh kesah pelanggan dengan AI di latar belakang... Halaman akan otomatis diperbarui saat selesai.'
+                    }}
+                </span>
+            </div>
 
             <!-- Multi-location Picker (Only shown immediately after Google OAuth if user has 2+ branches) -->
             <div
@@ -601,7 +741,7 @@ const priorityLabel = (priority) => {
                                     : 'bg-stone-100 text-stone-600'
                             "
                         >
-                            {{ reviews.length }}
+                            {{ stats.total_stored_reviews }}
                         </span>
                     </button>
                 </nav>
@@ -611,7 +751,7 @@ const priorityLabel = (priority) => {
             <section v-if="activeTab === 'summary'">
                 <!-- Empty State: No reviews at all -->
                 <div
-                    v-if="reviews.length === 0"
+                    v-if="stats.total_stored_reviews === 0"
                     class="rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-14 text-center shadow-xs"
                 >
                     <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
@@ -663,7 +803,7 @@ const priorityLabel = (priority) => {
                         <Sparkles class="h-6 w-6" />
                     </div>
                     <h2 class="mt-4 text-base font-extrabold text-stone-950">
-                        {{ reviews.length }} Ulasan Siap Dirangkum
+                        {{ stats.total_stored_reviews }} Ulasan Siap Dirangkum
                     </h2>
                     <p class="mx-auto mt-1.5 max-w-md text-sm text-stone-500">
                         Sistem akan menemukan pola keluhan yang paling sering muncul dan menyusun langkah perbaikan yang praktis.
@@ -905,7 +1045,7 @@ const priorityLabel = (priority) => {
                             @click="activeTab = 'list'"
                             class="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 shadow-2xs transition-colors hover:bg-stone-50"
                         >
-                            <span>Baca komentar asli pelanggan ({{ reviews.length }} ulasan)</span>
+                            <span>Baca komentar asli pelanggan ({{ stats.total_stored_reviews }} ulasan)</span>
                             <ArrowRight class="h-3.5 w-3.5" />
                         </button>
                     </div>
@@ -929,7 +1069,7 @@ const priorityLabel = (priority) => {
                                         : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
                                 "
                             >
-                                Semua ({{ reviews.length }})
+                                Semua ({{ stats.total_stored_reviews }})
                             </button>
                             <button
                                 type="button"
@@ -962,13 +1102,14 @@ const priorityLabel = (priority) => {
                             <input
                                 v-model="searchQuery"
                                 type="text"
+                                @input="handleSearchInput"
                                 placeholder="Cari kata kunci (parkir, kasir, AC)..."
                                 class="h-9 w-full rounded-xl border border-stone-200 bg-stone-50 pr-8 pl-8 text-xs text-stone-800 placeholder:text-stone-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
                             />
                             <button
                                 v-if="searchQuery"
                                 type="button"
-                                @click="searchQuery = ''"
+                                @click="clearSearch"
                                 class="absolute top-1/2 right-2.5 -translate-y-1/2 text-stone-400 hover:text-stone-600"
                                 aria-label="Hapus pencarian"
                             >
@@ -983,7 +1124,7 @@ const priorityLabel = (priority) => {
                             <div class="relative">
                                 <select
                                     v-model="starFilter"
-                                    @change="quickFilter = 'all'"
+                                    @change="onStarSelectChange"
                                     aria-label="Filter bintang"
                                     class="h-8 appearance-none rounded-lg border border-stone-200 bg-white pr-7 pl-2.5 text-xs font-semibold text-stone-700 focus:border-emerald-600 focus:outline-none"
                                 >
@@ -998,6 +1139,7 @@ const priorityLabel = (priority) => {
                             <div class="relative">
                                 <select
                                     v-model="sourceFilter"
+                                    @change="onSourceSelectChange"
                                     aria-label="Filter sumber"
                                     class="h-8 appearance-none rounded-lg border border-stone-200 bg-white pr-7 pl-2.5 text-xs font-semibold text-stone-700 focus:border-emerald-600 focus:outline-none"
                                 >
@@ -1032,8 +1174,8 @@ const priorityLabel = (priority) => {
                             </button>
                         </div>
 
-                        <span v-if="filteredReviews.length > 0" class="text-[11px] font-medium text-stone-400">
-                            Menampilkan {{ paginatedReviews.length }} dari {{ filteredReviews.length }} ulasan
+                        <span v-if="totalFilteredReviews > 0" class="text-[11px] font-medium text-stone-400">
+                            Menampilkan {{ reviews.from || 1 }}–{{ reviews.to || reviewItems.length }} dari {{ totalFilteredReviews }} ulasan
                         </span>
                     </div>
 
@@ -1078,10 +1220,10 @@ const priorityLabel = (priority) => {
 
                 <!-- Review List Body -->
                 <div
-                    v-if="filteredReviews.length === 0"
+                    v-if="reviewItems.length === 0"
                     class="py-12 text-center text-sm text-stone-500"
                 >
-                    <template v-if="reviews.length === 0">
+                    <template v-if="stats.total_stored_reviews === 0">
                         Belum ada ulasan tersimpan. Klik <strong>Tarik Ulasan</strong> atau <strong>Impor</strong> di atas untuk memulai.
                     </template>
                     <template v-else>
@@ -1098,7 +1240,7 @@ const priorityLabel = (priority) => {
 
                 <div v-else class="mt-4 space-y-3">
                     <article
-                        v-for="review in paginatedReviews"
+                        v-for="review in reviewItems"
                         :key="review.id"
                         class="rounded-xl border p-4 transition-colors"
                         :class="
@@ -1192,16 +1334,34 @@ const priorityLabel = (priority) => {
                         </div>
                     </article>
 
-                    <!-- Load More Pagination -->
-                    <div v-if="remainingReviewsCount > 0" class="pt-3 text-center">
-                        <button
-                            type="button"
-                            @click="visibleCount += PAGE_SIZE"
-                            class="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-5 py-2.5 text-xs font-bold text-stone-700 shadow-2xs transition-colors hover:bg-stone-50"
-                        >
-                            <span>Tampilkan {{ Math.min(PAGE_SIZE, remainingReviewsCount) }} ulasan lagi</span>
-                            <span class="font-mono text-stone-400">(tersisa {{ remainingReviewsCount }})</span>
-                        </button>
+                    <!-- Server Pagination -->
+                    <div
+                        v-if="reviews.last_page > 1"
+                        class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4"
+                    >
+                        <span class="text-xs font-medium text-stone-500">
+                            Halaman {{ reviews.current_page }} dari {{ reviews.last_page }} ({{ totalFilteredReviews }} ulasan)
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                :disabled="!reviews.prev_page_url"
+                                @click="goToReviewsPage(reviews.prev_page_url)"
+                                class="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 shadow-2xs transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                                <ChevronLeft class="h-3.5 w-3.5" />
+                                <span>Sebelumnya</span>
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="!reviews.next_page_url"
+                                @click="goToReviewsPage(reviews.next_page_url)"
+                                class="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 shadow-2xs transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                                <span>Berikutnya</span>
+                                <ChevronRight class="h-3.5 w-3.5" />
+                            </button>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -1216,10 +1376,10 @@ const priorityLabel = (priority) => {
             :engine-status="engineStatus"
             v-model:selected-provider="selectedProvider"
             v-model:selected-engine="selectedEngine"
-            :syncing="syncing"
-            :analyzing="analyzing"
+            :syncing="syncing || isSyncQueuedOrRunning"
+            :analyzing="analyzing || isAnalysisQueuedOrRunning"
             :disconnecting="disconnecting"
-            :has-reviews="reviews.length > 0"
+            :has-reviews="stats.total_stored_reviews > 0"
             @close="showSettingsModal = false"
             @sync="syncGoogleReviews"
             @analyze="runAnalysis"

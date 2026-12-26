@@ -9,6 +9,7 @@ use App\Models\QrCard;
 use App\Models\QrScan;
 use App\Models\User;
 use App\Services\CustomerProvisioningService;
+use App\Services\SiteConfigService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -69,6 +70,7 @@ class SalesDashboardController extends Controller
                 'status' => $o->status,
                 'amount' => $o->amount,
                 'payment_proof_note' => $o->payment_proof_note,
+                'payment_proof_url' => $o->paymentProofUrl(),
                 'customer_name' => $o->user?->name,
                 'customer_email' => $o->user?->email,
                 'business_id' => $o->business_id,
@@ -148,6 +150,7 @@ class SalesDashboardController extends Controller
                 'is_physical_nfc' => $o->isPhysicalNfc(),
                 'payment_method' => $o->payment_method,
                 'payment_proof_note' => $o->payment_proof_note,
+                'payment_proof_url' => $o->paymentProofUrl(),
                 'shipping_city' => $o->shipping_city,
                 'customer_name' => $o->user?->name,
                 'customer_email' => $o->user?->email,
@@ -206,9 +209,9 @@ class SalesDashboardController extends Controller
                 });
             })
             ->latest()
-            ->limit(60)
-            ->get()
-            ->map(function (Order $o) use ($provisioning) {
+            ->paginate(20)
+            ->withQueryString()
+            ->through(function (Order $o) use ($provisioning) {
                 $owner = $o->user;
                 $biz = $o->business;
                 $card = $o->qrCard ?: $biz?->activeQrCard;
@@ -231,6 +234,7 @@ class SalesDashboardController extends Controller
                     'payment_method' => $o->payment_method,
                     'external_ref' => $o->external_ref,
                     'payment_proof_note' => $o->payment_proof_note,
+                    'payment_proof_url' => $o->paymentProofUrl(),
                     'customer_id' => $owner?->id,
                     'customer_name' => $owner?->name,
                     'customer_email' => $owner?->email,
@@ -255,7 +259,17 @@ class SalesDashboardController extends Controller
             'stats' => $stats,
             'pendingVerifications' => $pendingVerifications,
             'physicalQueue' => $physicalQueue,
-            'orders' => $orders,
+            'orders' => [
+                'data' => $orders->items(),
+                'current_page' => $orders->currentPage(),
+                'last_page' => $orders->lastPage(),
+                'per_page' => $orders->perPage(),
+                'total' => $orders->total(),
+                'from' => $orders->firstItem(),
+                'to' => $orders->lastItem(),
+                'prev_page_url' => $orders->previousPageUrl(),
+                'next_page_url' => $orders->nextPageUrl(),
+            ],
             'filters' => [
                 'channel' => $channelFilter,
                 'status' => $statusFilter,
@@ -356,7 +370,7 @@ class SalesDashboardController extends Controller
 
         $name = $order->shipping_name ?: ($order->user?->name ?: 'Kak');
         $bizName = $order->business?->name ?: 'usaha Anda';
-        $brandName = (string) app(\App\Services\SiteConfigService::class)->get('brand_name', config('app.name'));
+        $brandName = (string) app(SiteConfigService::class)->get('brand_name', config('app.name'));
 
         $lines = [
             "Halo {$name}, update pesanan *Stand Akrilik + NFC {$brandName}* untuk *{$bizName}* ({$order->order_number}):",

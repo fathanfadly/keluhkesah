@@ -111,7 +111,24 @@ watch(showPhysicalUpsellForm, (open) => {
 
 const manualConfirmForm = useForm({
     payment_proof_note: props.latestOrder?.payment_proof_note || '',
+    payment_proof: null,
 });
+
+const proofPreviewUrl = ref(null);
+
+const handleManualProofChange = (event) => {
+    const file = event.target?.files?.[0] || null;
+    manualConfirmForm.payment_proof = file;
+
+    if (proofPreviewUrl.value) {
+        URL.revokeObjectURL(proofPreviewUrl.value);
+        proofPreviewUrl.value = null;
+    }
+
+    if (file) {
+        proofPreviewUrl.value = URL.createObjectURL(file);
+    }
+};
 
 const exitingDemo = ref(false);
 const activatingQuota = ref(false);
@@ -289,6 +306,14 @@ const submitManualConfirm = () => {
     if (!props.latestOrder) return;
     manualConfirmForm.post(`/orders/${props.latestOrder.id}/confirm-manual`, {
         preserveScroll: true,
+        forceFormData: true,
+        onSuccess: () => {
+            manualConfirmForm.payment_proof = null;
+            if (proofPreviewUrl.value) {
+                URL.revokeObjectURL(proofPreviewUrl.value);
+                proofPreviewUrl.value = null;
+            }
+        },
     });
 };
 
@@ -1407,9 +1432,9 @@ const printStand = () => {
                                 <div class="text-xs text-stone-600">a.n. {{ manualPayment.account_holder }}</div>
                             </div>
 
-                            <form @submit.prevent="submitManualConfirm" class="space-y-2.5">
+                            <form @submit.prevent="submitManualConfirm" class="space-y-3">
                                 <label class="block text-xs font-bold text-stone-800">
-                                    Konfirmasi Bukti Transfer (Nama Pengirim &amp; Bank / E-Wallet)
+                                    Konfirmasi Bukti Transfer (Catatan &amp; Foto Struk / Screenshot)
                                 </label>
                                 <div class="flex flex-col gap-2 sm:flex-row">
                                     <input
@@ -1430,8 +1455,49 @@ const printStand = () => {
                                         }}
                                     </button>
                                 </div>
+
+                                <div class="flex flex-col gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-700 hover:text-emerald-800">
+                                        <ImagePlus class="h-4 w-4 shrink-0 text-emerald-700" />
+                                        <span>
+                                            {{ manualConfirmForm.payment_proof ? manualConfirmForm.payment_proof.name : 'Unggah Foto Bukti Transfer (JPG/PNG/WebP, maks 4MB)' }}
+                                        </span>
+                                        <input
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            class="hidden"
+                                            @change="handleManualProofChange"
+                                        />
+                                    </label>
+                                    <a
+                                        v-if="latestOrder.payment_proof_url && !proofPreviewUrl"
+                                        :href="latestOrder.payment_proof_url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
+                                    >
+                                        <span>Lihat Bukti Tersimpan</span>
+                                        <ExternalLink class="h-3 w-3" />
+                                    </a>
+                                </div>
+
+                                <div v-if="proofPreviewUrl" class="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5">
+                                    <img
+                                        :src="proofPreviewUrl"
+                                        alt="Pratinjau bukti transfer"
+                                        class="h-14 w-14 rounded-lg border border-stone-200 object-cover"
+                                    />
+                                    <div class="min-w-0 flex-1 text-[11px] text-emerald-900">
+                                        <div class="font-bold">Foto bukti siap dikirim</div>
+                                        <div class="truncate text-emerald-800/80">{{ manualConfirmForm.payment_proof?.name }}</div>
+                                    </div>
+                                </div>
+
                                 <p v-if="manualConfirmForm.errors.payment_proof_note" class="text-xs font-medium text-rose-600">
                                     {{ manualConfirmForm.errors.payment_proof_note }}
+                                </p>
+                                <p v-if="manualConfirmForm.errors.payment_proof" class="text-xs font-medium text-rose-600">
+                                    {{ manualConfirmForm.errors.payment_proof }}
                                 </p>
                             </form>
                         </div>

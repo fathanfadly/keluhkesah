@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('reviews:sync-google --analyze')->dailyAt('07:00');
+Schedule::command('demo:cleanup')->hourly();

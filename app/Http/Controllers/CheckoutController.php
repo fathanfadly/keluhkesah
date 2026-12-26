@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Business;
 use App\Models\Order;
+use App\Models\SalesPlan;
 use App\Services\PaymentService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class CheckoutController extends Controller
@@ -151,15 +155,34 @@ class CheckoutController extends Controller
         }
 
         $validated = $request->validate([
-            'payment_proof_note' => ['required', 'string', 'max:255'],
+            'payment_proof_note' => ['required_without:payment_proof', 'nullable', 'string', 'max:255'],
+            'payment_proof' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ], [
-            'payment_proof_note.required' => 'Tuliskan nama pengirim / rekening / waktu transfer untuk mempermudah verifikasi.',
+            'payment_proof_note.required_without' => 'Tuliskan catatan transfer atau unggah foto bukti transfer untuk mempermudah verifikasi.',
+            'payment_proof.image' => 'Bukti transfer harus berupa gambar (JPG, PNG, atau WebP).',
+            'payment_proof.mimes' => 'Format bukti transfer harus JPG, PNG, atau WebP.',
+            'payment_proof.max' => 'Ukuran foto bukti transfer maksimal 4MB.',
         ]);
 
         if ($order->status !== Order::STATUS_PAID) {
+            $proofPath = $order->payment_proof_path;
+
+            if ($request->hasFile('payment_proof')) {
+                if ($proofPath && Storage::disk('local')->exists($proofPath)) {
+                    Storage::disk('local')->delete($proofPath);
+                }
+
+                $proofPath = $request->file('payment_proof')->store('payment-proofs', 'local');
+            }
+
+            $note = isset($validated['payment_proof_note']) && trim((string) $validated['payment_proof_note']) !== ''
+                ? trim((string) $validated['payment_proof_note'])
+                : ($order->payment_proof_note ?: 'Bukti transfer terlampir');
+
             $order->forceFill([
                 'status' => Order::STATUS_WAITING_VERIFICATION,
-                'payment_proof_note' => trim($validated['payment_proof_note']),
+                'payment_proof_note' => $note,
+                'payment_proof_path' => $proofPath,
             ])->save();
 
             if ($order->business && ! $order->business->isUnlocked()) {
@@ -172,6 +195,19 @@ class CheckoutController extends Controller
         return redirect()
             ->route('businesses.qr', $order->business_id)
             ->with('success', 'Konfirmasi pembayaran terkirim! Admin segera memverifikasi & memproses pesanan Anda.');
+    }
+
+    public function paymentProof(Request $request, Order $order): StreamedResponse
+    {
+        if ((int) $order->user_id !== (int) $request->user()->id && ! $request->user()->isStaff()) {
+            abort(403);
+        }
+
+        if (! $order->payment_proof_path || ! Storage::disk('local')->exists($order->payment_proof_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->response($order->payment_proof_path);
     }
 
     public function checkStatus(Request $request, Order $order, PaymentService $paymentService): RedirectResponse
@@ -197,7 +233,7 @@ class CheckoutController extends Controller
             ->with('error', 'Pembayaran belum tercatat lunas di Payment Gateway. Jika baru saja bayar QRIS / E-Wallet, tunggu 5–15 detik lalu cek ulang.');
     }
 
-    public function statusJson(Request $request, Order $order, PaymentService $paymentService): \Illuminate\Http\JsonResponse
+    public function statusJson(Request $request, Order $order, PaymentService $paymentService): JsonResponse
     {
         if ((int) $order->user_id !== (int) $request->user()->id && ! $request->user()->isStaff()) {
             abort(403);
@@ -233,7 +269,7 @@ class CheckoutController extends Controller
         }
 
         $order->load(['user', 'business.activeQrCard', 'qrCard']);
-        $planModel = \App\Models\SalesPlan::query()->where('code', $order->plan_code)->first();
+        $planModel = SalesPlan::query()->where('code', $order->plan_code)->first();
         $fallbackPlan = config('sales.plans.'.$order->plan_code);
 
         return Inertia::render('Orders/Invoice', [

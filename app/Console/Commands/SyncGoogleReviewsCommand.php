@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\SyncGoogleReviewsJob;
 use App\Models\Business;
 use App\Services\ComplaintInsightService;
 use App\Services\GoogleReviewSyncService;
@@ -12,10 +13,11 @@ class SyncGoogleReviewsCommand extends Command
 {
     protected $signature = 'reviews:sync-google
                             {--business= : ID usaha tertentu untuk disinkronkan}
-                            {--provider=auto : Provider (auto, google_places, serpapi)}
-                            {--analyze : Perbarui juga Rangkuman Keluh Kesah setelah sinkronisasi}';
+                            {--provider=auto : Provider (auto, google_business_profile, google_places, serpapi)}
+                            {--analyze : Perbarui juga Rangkuman Keluh Kesah setelah sinkronisasi}
+                            {--queue : Kirim sinkronisasi ke background queue job per usaha}';
 
-    protected $description = 'Sinkronkan rating & ulasan Google Maps untuk usaha yang memiliki Google Place ID';
+    protected $description = 'Sinkronkan rating & ulasan Google Maps untuk usaha yang memiliki Google Place ID atau koneksi Google Bisnis';
 
     public function handle(
         GoogleReviewSyncService $syncService,
@@ -48,11 +50,29 @@ class SyncGoogleReviewsCommand extends Command
 
         $provider = (string) $this->option('provider');
         $shouldAnalyze = (bool) $this->option('analyze');
+        $useQueue = (bool) $this->option('queue');
         $failures = 0;
 
         foreach ($businesses as $business) {
+            if ($useQueue) {
+                $business->forceFill([
+                    'google_sync_status' => Business::JOB_QUEUED,
+                    'google_sync_error' => null,
+                ])->save();
+
+                SyncGoogleReviewsJob::dispatch($business->id, $provider, $shouldAnalyze);
+                $this->info("[{$business->name}] Dimasukkan ke antrean sinkronisasi.");
+
+                continue;
+            }
+
             try {
                 $result = $syncService->sync($business, $provider);
+                $business->forceFill([
+                    'google_sync_status' => Business::JOB_IDLE,
+                    'google_sync_error' => null,
+                ])->save();
+
                 $this->info(sprintf(
                     '[%s] OK (%s): %d ulasan ditarik (%d baru), rating=%s',
                     $business->name,
@@ -64,10 +84,18 @@ class SyncGoogleReviewsCommand extends Command
 
                 if ($shouldAnalyze) {
                     $insight = $insightService->generate($business)['insight'];
+                    $business->forceFill([
+                        'ai_analysis_status' => Business::JOB_IDLE,
+                        'ai_analysis_error' => null,
+                    ])->save();
                     $this->line("   ↳ Insight diperbarui ({$insight->engine}, {$insight->analyzed_reviews_count} ulasan).");
                 }
             } catch (Throwable $e) {
                 $failures++;
+                $business->forceFill([
+                    'google_sync_status' => Business::JOB_FAILED,
+                    'google_sync_error' => mb_substr($e->getMessage(), 0, 500),
+                ])->save();
                 $this->error("[{$business->name}] Gagal: {$e->getMessage()}");
             }
         }

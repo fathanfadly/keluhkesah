@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Notifications\ResetPasswordNotification;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -11,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-
 use Illuminate\Support\Str;
 
 #[Fillable(['name', 'email', 'password', 'role', 'is_demo', 'demo_expires_at', 'phone', 'claim_token', 'claim_token_expires_at', 'digital_qr_quota', 'digital_qr_quota_total'])]
@@ -43,6 +43,11 @@ class User extends Authenticatable
             'digital_qr_quota' => 'integer',
             'digital_qr_quota_total' => 'integer',
         ];
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPasswordNotification((string) $token));
     }
 
     public function isDemo(): bool
