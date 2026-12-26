@@ -10,6 +10,7 @@ use App\Services\SiteConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class DokuPaymentAndAfterPaymentTest extends TestCase
@@ -182,6 +183,142 @@ class DokuPaymentAndAfterPaymentTest extends TestCase
             ->assertRedirect('https://checkout.doku.com/checkout-link-v2/doku-fallback-token-001');
 
         Http::assertSentCount(2);
+    }
+
+    #[TestWith([false, 400])]
+    #[TestWith([true, 400])]
+    #[TestWith([false, 200])]
+    public function test_doku_checkout_recovers_from_another_payment_method_error_using_basic_payload(bool $qrisRejected, int $rejectionStatus): void
+    {
+        $business = $this->createBusinessForDokuRecovery('all');
+        $rejection = ['message' => ['PLEASE USE ANOTHER PAYMENT METHOD']];
+        $sequence = Http::sequence()->push($rejection, $rejectionStatus);
+
+        if ($qrisRejected) {
+            $sequence->push($rejection, 400);
+        }
+
+        $url = 'https://checkout.doku.com/checkout-link-v2/recovered';
+        $sequence->push(['response' => ['payment' => ['url' => $url, 'token_id' => 'recovered']]], 200);
+
+        Http::preventStrayRequests();
+        Http::fake(['https://api.doku.com/checkout/v1/payment' => $sequence]);
+
+        $this->actingAs($business->user)
+            ->post(route('businesses.checkout', $business), ['plan_code' => 'digital_pdf'])
+            ->assertRedirect($url);
+
+        $order = Order::where('business_id', $business->id)->sole();
+        $this->assertSame(Order::STATUS_PENDING, $order->status);
+        $this->assertSame($url, $order->payment_url);
+        $this->assertSame('recovered', $order->external_ref);
+        Http::assertSentCount($qrisRejected ? 3 : 2);
+        Http::assertSent(function ($request) use ($order): bool {
+            $body = $request->data();
+
+            return $body['order']['invoice_number'] === $order->order_number
+                && $body['order']['amount'] === (int) $order->amount
+                && ($body['payment']['payment_method_types'] ?? null) === ['QRIS']
+                && ! isset($body['customer'])
+                && ! isset($body['order']['line_items']);
+        });
+        $lastRequest = Http::recorded()->last()[0]->data();
+        $this->assertSame($qrisRejected ? null : ['QRIS'], $lastRequest['payment']['payment_method_types'] ?? null);
+        $this->assertArrayNotHasKey('customer', $lastRequest);
+    }
+
+    public function test_doku_checkout_keeps_order_unpaid_after_all_channels_are_rejected(): void
+    {
+        $business = $this->createBusinessForDokuRecovery('qris_ewallet');
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.doku.com/checkout/v1/payment' => Http::response([
+                'message' => ['PLEASE USE ANOTHER PAYMENT METHOD'],
+            ], 400),
+        ]);
+
+        $response = $this->actingAs($business->user)
+            ->post(route('businesses.checkout', $business), ['plan_code' => 'digital_pdf']);
+
+        $order = Order::where('business_id', $business->id)->sole();
+        $response->assertRedirect(route('businesses.qr', $business))
+            ->assertSessionHas('error', 'Metode pembayaran online sedang tidak tersedia. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$order->order_number.'.');
+        $this->assertSame(Order::STATUS_PENDING, $order->status);
+        $this->assertNull($order->payment_url);
+        $this->assertSame(Business::PAYMENT_UNPAID, $business->fresh()->payment_status);
+        Http::assertSentCount(4);
+    }
+
+    #[TestWith([401])]
+    #[TestWith([503])]
+    public function test_doku_checkout_does_not_retry_authentication_or_server_errors(int $status): void
+    {
+        $business = $this->createBusinessForDokuRecovery('qris_ewallet');
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.doku.com/checkout/v1/payment' => Http::response([
+                'message' => ['PLEASE USE ANOTHER PAYMENT METHOD'],
+            ], $status),
+        ]);
+
+        $response = $this->actingAs($business->user)
+            ->post(route('businesses.checkout', $business), ['plan_code' => 'digital_pdf']);
+
+        $order = Order::where('business_id', $business->id)->sole();
+        $response->assertRedirect(route('businesses.qr', $business))
+            ->assertSessionHas('error', 'Pembayaran online belum dapat dimulai. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$order->order_number.'.');
+        $this->assertSame(Order::STATUS_PENDING, $order->status);
+        $this->assertNull($order->payment_url);
+        Http::assertSentCount(1);
+    }
+
+    public function test_doku_checkout_does_not_retry_when_connection_fails(): void
+    {
+        $business = $this->createBusinessForDokuRecovery('qris_ewallet');
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.doku.com/checkout/v1/payment' => Http::failedConnection(),
+        ]);
+
+        $response = $this->actingAs($business->user)
+            ->post(route('businesses.checkout', $business), ['plan_code' => 'digital_pdf']);
+
+        $order = Order::where('business_id', $business->id)->sole();
+        $response->assertRedirect(route('businesses.qr', $business))
+            ->assertSessionHas('error', 'Koneksi pembayaran online sedang terganggu. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$order->order_number.'.');
+        $this->assertSame(Order::STATUS_PENDING, $order->status);
+        $this->assertNull($order->payment_url);
+        Http::assertSentCount(1);
+    }
+
+    private function createBusinessForDokuRecovery(string $scope): Business
+    {
+        config()->set([
+            'sales.payment.driver' => 'doku',
+            'sales.payment.doku.is_production' => true,
+            'sales.payment.doku.client_id' => 'BRN-PROD-001',
+            'sales.payment.doku.secret_key' => 'SK-PROD-SECRET-123',
+            'sales.payment.doku.payment_scope' => $scope,
+        ]);
+        app(SiteConfigService::class)->clearCache();
+
+        $user = User::factory()->create(['role' => User::ROLE_CUSTOMER]);
+
+        return Business::create([
+            'user_id' => $user->id,
+            'name' => 'Kopi Recovery',
+            'slug' => 'kopi-recovery',
+            'category' => 'Cafe & Restoran',
+            'google_review_url' => 'https://g.page/r/kopi-recovery/review',
+            'brand_color' => '#26463B',
+            'redirect_mode' => 'landing',
+            'is_active' => false,
+            'payment_status' => Business::PAYMENT_UNPAID,
+            'acquisition_channel' => Business::CHANNEL_WEB_SELF_SERVICE,
+        ]);
     }
 
     public function test_admin_settings_validates_doku_credentials_and_saves_doku_payment_scope(): void

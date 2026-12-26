@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Business;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -209,71 +210,47 @@ class PaymentService
             'customer' => $customerBlock,
         ];
 
+        // Only retry an explicit channel rejection, not a timeout, authentication error or server error.
         $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
 
-        // If DOKU rejects a channel-filtered request (e.g. "PAYMENT CHANNEL IS INACTIVE" or
-        // "PLEASE USE ANOTHER PAYMENT METHOD" while QRIS/e-Wallet is still updating),
-        // retry once without payment_method_types so DOKU shows all active merchant channels.
-        if (! $response->successful() && isset($payload['payment']['payment_method_types'])) {
+        if ($this->isDokuChannelRejected($response) && isset($payload['payment']['payment_method_types'])) {
             unset($payload['payment']['payment_method_types']);
             $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
         }
 
-        // If DOKU still rejects with a 4xx payload/method error, retry once with DOKU's minimal
-        // official checkout schema (no line_items / callback_url_cancel, 60-min default expiry).
-        if (! $response->successful() && $response->status() >= 400 && $response->status() < 500) {
-            $errUpper = strtoupper($this->extractDokuErrorMessage($response));
-            if (str_contains($errUpper, 'ANOTHER PAYMENT METHOD') || str_contains($errUpper, 'INVALID')) {
-                $minimalPayload = [
-                    'order' => [
-                        'amount' => (int) $order->amount,
-                        'invoice_number' => $order->order_number,
-                        'currency' => 'IDR',
-                        'callback_url' => $payload['order']['callback_url'],
-                    ],
-                    'payment' => [
-                        'payment_due_date' => 60,
-                    ],
-                    'customer' => array_filter([
-                        'name' => $customerBlock['name'] ?? $user->name,
-                        'email' => $user->email,
-                        'phone' => $customerBlock['phone'] ?? null,
-                    ], fn ($value) => $value !== null && $value !== ''),
-                ];
+        if ($this->isDokuChannelRejected($response)) {
+            // DOKU's basic checkout request supports QRIS and does not require customer or line-item data.
+            // Explicitly selecting QRIS can avoid channels that require additional customer information.
+            $basicPayload = [
+                'order' => [
+                    'amount' => (int) $order->amount,
+                    'invoice_number' => $order->order_number,
+                    'callback_url' => $payload['order']['callback_url'],
+                    'callback_url_cancel' => $payload['order']['callback_url_cancel'],
+                ],
+                'payment' => [
+                    'payment_due_date' => $dueMinutes,
+                    'payment_method_types' => ['QRIS'],
+                ],
+            ];
 
-                $response = $this->sendDokuCheckoutRequest($minimalPayload, $clientId, $secretKey);
+            $response = $this->sendDokuCheckoutRequest($basicPayload, $clientId, $secretKey);
+
+            if ($this->isDokuChannelRejected($response)) {
+                unset($basicPayload['payment']['payment_method_types']);
+                $response = $this->sendDokuCheckoutRequest($basicPayload, $clientId, $secretKey);
             }
-        }
-
-        if (! $response->successful()) {
-            $err = $this->extractDokuErrorMessage($response);
-            $errCode = (string) (data_get($response->json(), 'error.code') ?: '');
-
-            Log::warning('DOKU Checkout API request failed', [
-                'order_number' => $order->order_number,
-                'base_url' => $this->dokuBaseUrl(),
-                'http_status' => $response->status(),
-                'doku_error_code' => $errCode,
-                'doku_error_message' => $err,
-                'response_body' => mb_substr($response->body(), 0, 500),
-            ]);
-
-            if (str_contains(strtoupper($err), 'PAYMENT CHANNEL IS INACTIVE')) {
-                throw new RuntimeException(
-                    'Belum ada metode pembayaran yang aktif di akun DOKU Anda (PAYMENT CHANNEL IS INACTIVE). Cek DOKU Dashboard → Settings → Service.'
-                );
-            }
-
-            $codeSuffix = $errCode !== '' ? " [{$errCode}]" : '';
-
-            throw new RuntimeException("Gagal membuat sesi pembayaran DOKU{$codeSuffix}: {$err}");
         }
 
         $data = $response->json() ?? [];
         $paymentUrl = (string) data_get($data, 'response.payment.url', '');
 
-        if ($paymentUrl === '') {
-            throw new RuntimeException('DOKU tidak mengembalikan URL halaman pembayaran.');
+        if (! $response->successful() || $paymentUrl === '') {
+            if ($this->isDokuChannelRejected($response)) {
+                throw new RuntimeException('Metode pembayaran online sedang tidak tersedia. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$order->order_number.'.');
+            }
+
+            throw new RuntimeException('Pembayaran online belum dapat dimulai. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$order->order_number.'.');
         }
 
         return [
@@ -304,19 +281,55 @@ class PaymentService
             rawBody: $rawBody,
         );
 
-        /** @var Response $response */
-        $response = Http::timeout(20)
-            ->acceptJson()
-            ->withHeaders([
-                'Client-Id' => $clientId,
-                'Request-Id' => $requestId,
-                'Request-Timestamp' => $timestamp,
-                'Signature' => $signature,
-            ])
-            ->withBody($rawBody, 'application/json')
-            ->post($this->dokuBaseUrl().self::DOKU_CHECKOUT_PATH);
+        try {
+            $response = Http::connectTimeout(5)
+                ->timeout(20)
+                ->acceptJson()
+                ->withHeaders([
+                    'Client-Id' => $clientId,
+                    'Request-Id' => $requestId,
+                    'Request-Timestamp' => $timestamp,
+                    'Signature' => $signature,
+                ])
+                ->withBody($rawBody, 'application/json')
+                ->post($this->dokuBaseUrl().self::DOKU_CHECKOUT_PATH);
+        } catch (ConnectionException $exception) {
+            Log::warning('DOKU Checkout connection failed', [
+                'order_number' => $payload['order']['invoice_number'],
+                'request_id' => $requestId,
+                'base_url' => $this->dokuBaseUrl(),
+            ]);
+
+            throw new RuntimeException('Koneksi pembayaran online sedang terganggu. Silakan coba kembali nanti atau hubungi admin dengan nomor pesanan '.$payload['order']['invoice_number'].'.', previous: $exception);
+        }
+
+        if (! $response->successful() || blank(data_get($response->json(), 'response.payment.url'))) {
+            Log::warning('DOKU Checkout API request failed', [
+                'order_number' => $payload['order']['invoice_number'],
+                'request_id' => $requestId,
+                'base_url' => $this->dokuBaseUrl(),
+                'http_status' => $response->status(),
+                'payment_method_types' => $payload['payment']['payment_method_types'] ?? 'all',
+                'basic_request' => ! isset($payload['customer']),
+                'doku_error_code' => data_get($response->json(), 'error.code'),
+                'doku_error_message' => $this->extractDokuErrorMessage($response),
+            ]);
+        }
 
         return $response;
+    }
+
+    protected function isDokuChannelRejected(Response $response): bool
+    {
+        if ((! $response->successful() && ! in_array($response->status(), [400, 403, 422], true))
+            || filled(data_get($response->json(), 'response.payment.url'))) {
+            return false;
+        }
+
+        $message = strtoupper($this->extractDokuErrorMessage($response));
+
+        return str_contains($message, 'PAYMENT CHANNEL IS INACTIVE')
+            || str_contains($message, 'PLEASE USE ANOTHER PAYMENT METHOD');
     }
 
     protected function extractDokuErrorMessage(Response $response): string
