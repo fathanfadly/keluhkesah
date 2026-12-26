@@ -199,7 +199,7 @@ onMounted(() => {
 
     if (shouldAutoPoll) {
         autoPolling.value = true;
-        pollStatusMessage.value = 'Menunggu konfirmasi otomatis dari DOKU...';
+        pollStatusMessage.value = 'Menunggu konfirmasi pembayaran...';
         runStatusPollOnce();
         pollTimer = setInterval(runStatusPollOnce, 4000);
     }
@@ -938,7 +938,7 @@ const printStand = () => {
                             <div>
                                 <div class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-[#F2EBE0]">
                                     <ShieldCheck class="h-3 w-3" />
-                                    Pembayaran Lunas • {{ activePaidOrder.payment_method?.startsWith('doku') ? 'DOKU Otomatis' : 'Terverifikasi' }}
+                                    Pembayaran Lunas • Terverifikasi
                                 </div>
                                 <h2 class="mt-1.5 text-lg font-extrabold tracking-tight text-white">
                                     QR &amp; Stand {{ business.name }} Siap Digunakan!
@@ -1003,8 +1003,8 @@ const printStand = () => {
                                 <div class="text-xs font-extrabold text-stone-950">
                                     {{
                                         autoPolling
-                                            ? 'Memverifikasi Pembayaran DOKU Otomatis...'
-                                            : 'Menunggu Penyelesaian Pembayaran DOKU'
+                                            ? 'Memverifikasi Pembayaran...'
+                                            : 'Menunggu Penyelesaian Pembayaran'
                                     }}
                                 </div>
                                 <p class="mt-0.5 text-xs leading-relaxed text-stone-600">
@@ -1377,22 +1377,6 @@ const printStand = () => {
                                 {{ checkingPayment ? 'Mengecek...' : 'Cek Status Pembayaran' }}
                             </button>
                         </div>
-
-                        <p
-                            v-if="paymentDriver === 'doku'"
-                            class="flex items-center gap-1.5 text-[11px] font-medium text-stone-500"
-                        >
-                            <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                            <span>
-                                {{
-                                    dokuPaymentScope === 'qris_only'
-                                        ? 'Pembayaran aman via DOKU (QRIS semua m-banking & e-wallet) • Langsung aktif setelah lunas.'
-                                        : dokuPaymentScope === 'qris_ewallet'
-                                          ? 'Pembayaran aman via DOKU (QRIS, OVO, DANA & ShopeePay) • Langsung aktif setelah lunas.'
-                                          : 'Pembayaran aman via DOKU (QRIS, E-Wallet, Virtual Account & lainnya) • Langsung aktif setelah lunas.'
-                                }}
-                            </span>
-                        </p>
                     </form>
 
                     <!-- Active Invoice / Manual Confirmation -->
