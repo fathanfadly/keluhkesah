@@ -15,8 +15,9 @@ class HomeController extends Controller
 
         $paymentDriver = $siteConfig->paymentDriver();
         $paymentMethodsLabel = match (true) {
-            $paymentDriver === 'doku' && $siteConfig->dokuPaymentScope() === 'all' => 'QRIS, e-Wallet & Virtual Account',
-            $paymentDriver === 'doku' => 'QRIS, OVO, DANA & ShopeePay',
+            $paymentDriver === 'doku' && $siteConfig->dokuPaymentScope() === 'qris_only' => 'QRIS (Semua m-Banking & e-Wallet)',
+            $paymentDriver === 'doku' && $siteConfig->dokuPaymentScope() === 'qris_ewallet' => 'QRIS, OVO, DANA & ShopeePay',
+            $paymentDriver === 'doku' => 'QRIS, e-Wallet & Virtual Account',
             default => trim((string) ($siteConfig->manualPaymentInfo()['bank_name'] ?? '')) ?: 'Transfer Bank / QRIS',
         };
 

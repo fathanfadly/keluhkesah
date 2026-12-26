@@ -156,7 +156,7 @@ const deletePlan = (plan) => {
 // --- Payment & Operational Settings Form ---
 const paymentForm = useForm({
     payment_driver: props.settings.payment_driver || 'manual',
-    doku_payment_scope: props.settings.doku_payment_scope || 'qris_ewallet',
+    doku_payment_scope: props.settings.doku_payment_scope || 'all',
     web_paywall_enabled: Boolean(props.settings.web_paywall_enabled),
     require_activation_pin: Boolean(props.settings.require_activation_pin),
     bank_name: props.settings.bank_name || '',
@@ -459,11 +459,12 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                     v-model="paymentForm.doku_payment_scope"
                                     class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
                                 >
-                                    <option value="qris_ewallet">QRIS (0,7%) + OVO, DANA &amp; ShopeePay — Hemat Biaya (Rekomendasi)</option>
-                                    <option value="all">Semua Metode Aktif di Dashboard DOKU (QRIS, E-Wallet, Virtual Account, Kartu)</option>
+                                    <option value="all">Semua Metode Aktif di Dashboard DOKU (Rekomendasi — Anti Error Channel)</option>
+                                    <option value="qris_only">Khusus QRIS Saja (Langsung Tampil Kode QRIS)</option>
+                                    <option value="qris_ewallet">QRIS + OVO, DANA &amp; ShopeePay (Jika Keempatnya Aktif di DOKU)</option>
                                 </select>
                                 <p class="mt-1 text-[11px] leading-relaxed text-stone-500">
-                                    Mode <strong>Hemat Biaya</strong> menjaga potongan tetap rendah (QRIS 0,7%) karena pelanggan bisa bayar pakai semua m-banking &amp; e-wallet via QRIS.
+                                    Mode <strong>Semua Metode Aktif</strong> otomatis mengikuti channel yang sudah aktif di DOKU Dashboard Anda sehingga tidak pernah gagal karena e-wallet yang belum aktif.
                                 </p>
                             </div>
                         </div>

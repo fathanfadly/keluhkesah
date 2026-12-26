@@ -204,6 +204,48 @@ class PaymentService
             'customer' => $customerBlock,
         ];
 
+        $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
+
+        // If a requested channel filter isn't active on the merchant's DOKU account,
+        // automatically fall back to letting DOKU display all active dashboard channels.
+        if (! $response->successful() && isset($payload['payment']['payment_method_types'])) {
+            $firstError = strtoupper($this->extractDokuErrorMessage($response));
+            if (str_contains($firstError, 'INACTIVE') || str_contains($firstError, 'CHANNEL')) {
+                unset($payload['payment']['payment_method_types']);
+                $response = $this->sendDokuCheckoutRequest($payload, $clientId, $secretKey);
+            }
+        }
+
+        if (! $response->successful()) {
+            $err = $this->extractDokuErrorMessage($response);
+            if (str_contains(strtoupper($err), 'PAYMENT CHANNEL IS INACTIVE')) {
+                throw new RuntimeException(
+                    'Belum ada metode pembayaran yang aktif di akun DOKU Anda (PAYMENT CHANNEL IS INACTIVE). Buka DOKU Dashboard → Settings → Accept Payments / Payment Channels untuk mengaktifkan minimal 1 channel (misal QRIS / Virtual Account), atau pastikan verifikasi akun DOKU sudah selesai.'
+                );
+            }
+
+            throw new RuntimeException("Gagal membuat sesi pembayaran DOKU: {$err}");
+        }
+
+        $data = $response->json() ?? [];
+        $paymentUrl = (string) data_get($data, 'response.payment.url', '');
+
+        if ($paymentUrl === '') {
+            throw new RuntimeException('DOKU tidak mengembalikan URL halaman pembayaran.');
+        }
+
+        return [
+            'token_id' => data_get($data, 'response.payment.token_id')
+                ?: data_get($data, 'response.order.session_id'),
+            'payment_url' => $paymentUrl,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function sendDokuCheckoutRequest(array $payload, string $clientId, string $secretKey): Response
+    {
         $rawBody = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (! is_string($rawBody)) {
             throw new RuntimeException('Gagal menyusun payload pembayaran DOKU.');
@@ -232,25 +274,16 @@ class PaymentService
             ->withBody($rawBody, 'application/json')
             ->post($this->dokuBaseUrl().self::DOKU_CHECKOUT_PATH);
 
-        if (! $response->successful()) {
-            $err = data_get($response->json(), 'error.message')
-                ?: implode(', ', (array) data_get($response->json(), 'message', []))
-                ?: "HTTP {$response->status()}";
-            throw new RuntimeException("Gagal membuat sesi pembayaran DOKU: {$err}");
-        }
+        return $response;
+    }
 
-        $data = $response->json() ?? [];
-        $paymentUrl = (string) data_get($data, 'response.payment.url', '');
-
-        if ($paymentUrl === '') {
-            throw new RuntimeException('DOKU tidak mengembalikan URL halaman pembayaran.');
-        }
-
-        return [
-            'token_id' => data_get($data, 'response.payment.token_id')
-                ?: data_get($data, 'response.order.session_id'),
-            'payment_url' => $paymentUrl,
-        ];
+    protected function extractDokuErrorMessage(Response $response): string
+    {
+        return (string) (
+            data_get($response->json(), 'error.message')
+            ?: implode(', ', (array) data_get($response->json(), 'message', []))
+            ?: "HTTP {$response->status()}"
+        );
     }
 
     /**

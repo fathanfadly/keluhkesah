@@ -46,7 +46,7 @@ const props = defineProps({
     recentFeedbacks: { type: Array, default: () => [] },
     salesPlans: { type: Array, default: () => [] },
     paymentDriver: { type: String, default: 'manual' },
-    dokuPaymentScope: { type: String, default: 'qris_ewallet' },
+    dokuPaymentScope: { type: String, default: 'all' },
     paymentReturnState: { type: String, default: null },
     manualPayment: { type: Object, default: () => ({}) },
     latestOrder: { type: Object, default: null },
@@ -1367,7 +1367,7 @@ const printStand = () => {
                             </a>
 
                             <button
-                                v-if="latestOrder && latestOrder.status !== 'paid' && paymentDriver === 'doku'"
+                                v-if="latestOrder && latestOrder.status !== 'paid' && paymentDriver === 'doku' && latestOrder.payment_url"
                                 type="button"
                                 :disabled="checkingPayment"
                                 @click="checkOrderStatus"
@@ -1385,9 +1385,11 @@ const printStand = () => {
                             <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-700" />
                             <span>
                                 {{
-                                    dokuPaymentScope === 'qris_ewallet'
-                                        ? 'Mendukung QRIS (semua m-banking & e-wallet), OVO, DANA, dan ShopeePay • Aktivasi otomatis 24/7 via DOKU.'
-                                        : 'Mendukung QRIS, OVO, DANA, ShopeePay, Virtual Account Bank & Kartu • Aktivasi otomatis 24/7 via DOKU.'
+                                    dokuPaymentScope === 'qris_only'
+                                        ? 'Mendukung QRIS (semua m-banking & e-wallet) • Aktivasi otomatis 24/7 via DOKU.'
+                                        : dokuPaymentScope === 'qris_ewallet'
+                                          ? 'Mendukung QRIS (semua m-banking & e-wallet), OVO, DANA, dan ShopeePay • Aktivasi otomatis 24/7 via DOKU.'
+                                          : 'Pembayaran otomatis 24/7 via DOKU (QRIS, E-Wallet, Virtual Account & metode aktif lainnya).'
                                 }}
                             </span>
                         </p>
@@ -1395,7 +1397,7 @@ const printStand = () => {
 
                     <!-- Active Invoice / Manual Confirmation -->
                     <div
-                        v-if="latestOrder && latestOrder.status !== 'paid'"
+                        v-if="latestOrder && latestOrder.status !== 'paid' && (paymentDriver === 'manual' || latestOrder.payment_url)"
                         class="mt-5 space-y-4 rounded-xl border border-stone-200 bg-white p-4"
                     >
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">

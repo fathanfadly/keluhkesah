@@ -26,7 +26,7 @@ class SiteConfigService
             'web_paywall_enabled' => (bool) config('sales.web_paywall_enabled', true),
             'require_activation_pin' => (bool) config('sales.require_activation_pin', false),
             'payment_driver' => (string) config('sales.payment.driver', 'manual'),
-            'doku_payment_scope' => (string) config('sales.payment.doku.payment_scope', 'qris_ewallet'),
+            'doku_payment_scope' => (string) config('sales.payment.doku.payment_scope', 'all'),
             'bank_name' => (string) config('sales.payment.manual.bank_name', 'BCA / QRIS'),
             'bank_account' => (string) config('sales.payment.manual.account_number', '1234567890'),
             'bank_holder' => (string) config('sales.payment.manual.account_holder', 'Keluh Kesah Digital'),
@@ -206,9 +206,9 @@ class SiteConfigService
 
     public function dokuPaymentScope(): string
     {
-        $scope = (string) $this->get('doku_payment_scope', 'qris_ewallet');
+        $scope = (string) $this->get('doku_payment_scope', 'all');
 
-        return in_array($scope, ['qris_ewallet', 'all'], true) ? $scope : 'qris_ewallet';
+        return in_array($scope, ['all', 'qris_only', 'qris_ewallet'], true) ? $scope : 'all';
     }
 
     /**
@@ -218,12 +218,11 @@ class SiteConfigService
      */
     public function dokuPaymentMethodTypes(): ?array
     {
-        if ($this->dokuPaymentScope() === 'all') {
-            return null;
-        }
-
-        // Low-fee QRIS + popular Indonesian e-wallets (avoids flat VA fee on Rp 20k-45k orders)
-        return ['QRIS', 'EMONEY_OVO', 'EMONEY_SHOPEE_PAY', 'EMONEY_DANA'];
+        return match ($this->dokuPaymentScope()) {
+            'qris_only' => ['QRIS'],
+            'qris_ewallet' => ['QRIS', 'EMONEY_OVO', 'EMONEY_SHOPEE_PAY', 'EMONEY_DANA'],
+            default => null,
+        };
     }
 
     public function isDokuConfigured(): bool

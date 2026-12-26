@@ -188,7 +188,7 @@ class AdminSettingsController extends Controller
             'web_paywall_enabled' => ['sometimes', 'boolean'],
             'require_activation_pin' => ['sometimes', 'boolean'],
             'payment_driver' => ['sometimes', 'in:manual,doku'],
-            'doku_payment_scope' => ['sometimes', 'in:qris_ewallet,all'],
+            'doku_payment_scope' => ['sometimes', 'in:all,qris_only,qris_ewallet'],
             'bank_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'bank_account' => ['sometimes', 'nullable', 'string', 'max:80'],
             'bank_holder' => ['sometimes', 'nullable', 'string', 'max:120'],

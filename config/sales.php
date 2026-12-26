@@ -111,7 +111,7 @@ return [
             'is_production' => filter_var(env('DOKU_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN),
             'client_id' => env('DOKU_CLIENT_ID', ''),
             'secret_key' => env('DOKU_SECRET_KEY', ''),
-            'payment_scope' => env('DOKU_PAYMENT_SCOPE', 'qris_ewallet'), // qris_ewallet | all
+            'payment_scope' => env('DOKU_PAYMENT_SCOPE', 'all'), // all | qris_only | qris_ewallet
             'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 1440), // 24 jam
         ],
     ],

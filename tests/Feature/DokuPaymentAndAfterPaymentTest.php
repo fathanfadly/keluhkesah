@@ -138,6 +138,52 @@ class DokuPaymentAndAfterPaymentTest extends TestCase
         });
     }
 
+    public function test_doku_checkout_automatically_retries_without_channel_filter_on_inactive_channel_error(): void
+    {
+        config()->set('sales.payment.driver', 'doku');
+        config()->set('sales.payment.doku.is_production', true);
+        config()->set('sales.payment.doku.client_id', 'BRN-PROD-001');
+        config()->set('sales.payment.doku.secret_key', 'SK-PROD-SECRET-123');
+        config()->set('sales.payment.doku.payment_scope', 'qris_ewallet');
+        app(SiteConfigService::class)->clearCache();
+
+        $user = User::factory()->create(['role' => User::ROLE_CUSTOMER]);
+        $business = Business::create([
+            'user_id' => $user->id,
+            'name' => 'Kopi Auto Fallback',
+            'slug' => 'kopi-auto-fallback',
+            'category' => 'Cafe & Restoran',
+            'google_review_url' => 'https://g.page/r/kopi-fallback/review',
+            'brand_color' => '#26463B',
+            'redirect_mode' => 'landing',
+            'is_active' => false,
+            'payment_status' => Business::PAYMENT_UNPAID,
+            'acquisition_channel' => Business::CHANNEL_WEB_SELF_SERVICE,
+        ]);
+
+        Http::fake([
+            'https://api.doku.com/checkout/v1/payment' => Http::sequence()
+                ->push(['error' => ['message' => 'PAYMENT CHANNEL IS INACTIVE']], 400)
+                ->push([
+                    'message' => ['SUCCESS'],
+                    'response' => [
+                        'payment' => [
+                            'token_id' => 'doku-fallback-token-001',
+                            'url' => 'https://checkout.doku.com/checkout-link-v2/doku-fallback-token-001',
+                        ],
+                    ],
+                ], 200),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('businesses.checkout', $business), [
+                'plan_code' => 'digital_pdf',
+            ])
+            ->assertRedirect('https://checkout.doku.com/checkout-link-v2/doku-fallback-token-001');
+
+        Http::assertSentCount(2);
+    }
+
     public function test_admin_settings_validates_doku_credentials_and_saves_doku_payment_scope(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
