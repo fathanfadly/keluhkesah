@@ -15,8 +15,8 @@ class HomeController extends Controller
 
         $paymentDriver = $siteConfig->paymentDriver();
         $paymentMethodsLabel = match (true) {
-            $paymentDriver === 'midtrans' && $siteConfig->midtransPaymentScope() === 'all' => 'QRIS, e-Wallet & Virtual Account',
-            $paymentDriver === 'midtrans' => 'QRIS, GoPay & ShopeePay',
+            $paymentDriver === 'doku' && $siteConfig->dokuPaymentScope() === 'all' => 'QRIS, e-Wallet & Virtual Account',
+            $paymentDriver === 'doku' => 'QRIS, OVO, DANA & ShopeePay',
             default => trim((string) ($siteConfig->manualPaymentInfo()['bank_name'] ?? '')) ?: 'Transfer Bank / QRIS',
         };
 

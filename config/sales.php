@@ -92,7 +92,7 @@ return [
     | Payment Gateway & Manual Payment Configuration
     |--------------------------------------------------------------------------
     |
-    | Supported drivers: "manual", "midtrans"
+    | Supported drivers: "manual", "doku"
     |
     */
 
@@ -107,10 +107,12 @@ return [
             'whatsapp_admin' => env('SALES_WHATSAPP_ADMIN', '6281234567890'),
         ],
 
-        'midtrans' => [
-            'server_key' => env('MIDTRANS_SERVER_KEY', ''),
-            'client_key' => env('MIDTRANS_CLIENT_KEY', ''),
-            'payment_scope' => env('MIDTRANS_PAYMENT_SCOPE', 'qris_ewallet'), // qris_ewallet | all
+        'doku' => [
+            'is_production' => filter_var(env('DOKU_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN),
+            'client_id' => env('DOKU_CLIENT_ID', ''),
+            'secret_key' => env('DOKU_SECRET_KEY', ''),
+            'payment_scope' => env('DOKU_PAYMENT_SCOPE', 'qris_ewallet'), // qris_ewallet | all
+            'payment_due_minutes' => (int) env('DOKU_PAYMENT_DUE_MINUTES', 1440), // 24 jam
         ],
     ],
 

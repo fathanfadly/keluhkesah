@@ -36,8 +36,8 @@ class AdminSettingsController extends Controller
         return Inertia::render('Admin/Settings', [
             'plans' => $plans,
             'settings' => $siteConfig->settings(),
-            'midtransConfigured' => filled(config('sales.payment.midtrans.server_key'))
-                && ! str_starts_with((string) config('sales.payment.midtrans.server_key'), 'SB-'),
+            'dokuConfigured' => $siteConfig->isDokuConfigured(),
+            'dokuIsProduction' => $siteConfig->isDokuProduction(),
             'webhookUrl' => route('webhooks.payment'),
         ]);
     }
@@ -187,8 +187,8 @@ class AdminSettingsController extends Controller
             // Payment & Operations
             'web_paywall_enabled' => ['sometimes', 'boolean'],
             'require_activation_pin' => ['sometimes', 'boolean'],
-            'payment_driver' => ['sometimes', 'in:manual,midtrans'],
-            'midtrans_payment_scope' => ['sometimes', 'in:qris_ewallet,all'],
+            'payment_driver' => ['sometimes', 'in:manual,doku'],
+            'doku_payment_scope' => ['sometimes', 'in:qris_ewallet,all'],
             'bank_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'bank_account' => ['sometimes', 'nullable', 'string', 'max:80'],
             'bank_holder' => ['sometimes', 'nullable', 'string', 'max:120'],
@@ -214,11 +214,10 @@ class AdminSettingsController extends Controller
             'seo_keywords' => ['sometimes', 'nullable', 'string', 'max:300'],
         ]);
 
-        $serverKey = (string) config('sales.payment.midtrans.server_key');
-        if (($validated['payment_driver'] ?? null) === 'midtrans' && ($serverKey === '' || str_starts_with($serverKey, 'SB-'))) {
+        if (($validated['payment_driver'] ?? null) === 'doku' && ! $siteConfig->isDokuConfigured()) {
             return redirect()
                 ->route('admin.settings.index')
-                ->with('error', 'MIDTRANS_SERVER_KEY produksi belum dikonfigurasi (atau masih menggunakan kunci sandbox SB-). Tetap gunakan driver Manual atau isi kunci Midtrans produksi di environment server terlebih dahulu.');
+                ->with('error', 'DOKU_CLIENT_ID dan DOKU_SECRET_KEY belum dikonfigurasi di environment server. Tetap gunakan driver Manual atau isi kredensial DOKU di .env terlebih dahulu.');
         }
 
         $siteConfig->updateSettings($validated);

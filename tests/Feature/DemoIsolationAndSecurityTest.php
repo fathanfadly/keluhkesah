@@ -201,18 +201,20 @@ class DemoIsolationAndSecurityTest extends TestCase
                 ->where('isPreview', true)
             );
 
-        // 4. Midtrans sandbox keys (SB-*) are strictly rejected
-        config()->set('sales.payment.driver', 'midtrans');
-        config()->set('sales.payment.midtrans.server_key', 'SB-Mid-server-fake-sandbox-key');
+        // 4. DOKU without complete credentials is strictly rejected
+        config()->set('sales.payment.driver', 'doku');
+        config()->set('sales.payment.doku.client_id', 'BRN-TEST-123');
+        config()->set('sales.payment.doku.secret_key', '');
 
         $paymentService = app(PaymentService::class);
         $this->expectException(RuntimeException::class);
         $paymentService->createSelfServiceOrder($customer, $business, 'digital_pdf');
     }
 
-    public function test_midtrans_webhook_rejects_mismatched_gross_amount(): void
+    public function test_doku_webhook_rejects_mismatched_amount(): void
     {
-        config()->set('sales.payment.midtrans.server_key', 'Mid-server-prod-test-key');
+        config()->set('sales.payment.doku.client_id', 'BRN-PROD-TEST-001');
+        config()->set('sales.payment.doku.secret_key', 'SK-PROD-TEST-SECRET');
 
         $customer = User::factory()->create();
         $business = $customer->businesses()->create([
@@ -236,21 +238,45 @@ class DemoIsolationAndSecurityTest extends TestCase
             'status' => Order::STATUS_PENDING,
         ]);
 
-        // Valid signature, but tampered underpayment gross_amount (1000 instead of 45000)
-        $grossAmount = '1000.00';
-        $statusCode = '200';
-        $signature = hash('sha512', $order->order_number.$statusCode.$grossAmount.'Mid-server-prod-test-key');
+        // Valid DOKU HMAC-SHA256 signature, but tampered underpayment amount (1000 instead of 45000)
+        $payload = [
+            'order' => [
+                'invoice_number' => $order->order_number,
+                'amount' => 1000,
+            ],
+            'transaction' => [
+                'status' => 'SUCCESS',
+                'original_request_id' => 'DOKU-UNDERPAY-1',
+            ],
+            'channel' => [
+                'id' => 'QRIS',
+            ],
+        ];
+        $rawBody = json_encode($payload, JSON_THROW_ON_ERROR);
+        $requestId = 'req-underpay-001';
+        $timestamp = '2026-12-26T05:30:00Z';
+        $signature = app(PaymentService::class)->generateDokuSignature(
+            clientId: 'BRN-PROD-TEST-001',
+            requestId: $requestId,
+            timestamp: $timestamp,
+            requestTarget: '/webhooks/payment',
+            secretKey: 'SK-PROD-TEST-SECRET',
+            rawBody: $rawBody,
+        );
 
-        $this->postJson(route('webhooks.payment'), [
-            'order_id' => $order->order_number,
-            'status_code' => $statusCode,
-            'gross_amount' => $grossAmount,
-            'signature_key' => $signature,
-            'transaction_status' => 'settlement',
-            'fraud_status' => 'accept',
-            'payment_type' => 'qris',
-            'transaction_id' => 'MID-UNDERPAY-1',
-        ])->assertStatus(422);
+        $this->call(
+            method: 'POST',
+            uri: route('webhooks.payment'),
+            server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_CLIENT_ID' => 'BRN-PROD-TEST-001',
+                'HTTP_REQUEST_ID' => $requestId,
+                'HTTP_REQUEST_TIMESTAMP' => $timestamp,
+                'HTTP_SIGNATURE' => $signature,
+            ],
+            content: $rawBody,
+        )->assertStatus(422);
 
         $this->assertSame(Order::STATUS_PENDING, $order->fresh()->status);
         $this->assertFalse($business->fresh()->isUnlocked());

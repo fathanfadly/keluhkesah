@@ -50,7 +50,10 @@ class LandingPageDynamicDataTest extends TestCase
 
     public function test_landing_page_reflects_dynamic_branding_contact_and_payment_label(): void
     {
-        config(['sales.payment.midtrans.server_key' => 'Mid-server-prod-test-key']);
+        config([
+            'sales.payment.doku.client_id' => 'BRN-PROD-TEST-001',
+            'sales.payment.doku.secret_key' => 'SK-PROD-TEST-SECRET',
+        ]);
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
@@ -63,8 +66,8 @@ class LandingPageDynamicDataTest extends TestCase
                 'hero_title_suffix' => '',
                 'contact_email' => 'halo@reviewku.id',
                 'contact_address' => 'Jakarta Selatan, Indonesia',
-                'payment_driver' => 'midtrans',
-                'midtrans_payment_scope' => 'qris_ewallet',
+                'payment_driver' => 'doku',
+                'doku_payment_scope' => 'qris_ewallet',
             ])
             ->assertRedirect('/admin/settings');
 
@@ -81,7 +84,7 @@ class LandingPageDynamicDataTest extends TestCase
                 ->where('site.hero_title_suffix', '')
                 ->where('site.contact_email', 'halo@reviewku.id')
                 ->where('site.contact_address', 'Jakarta Selatan, Indonesia')
-                ->where('paymentMethodsLabel', 'QRIS, GoPay & ShopeePay')
+                ->where('paymentMethodsLabel', 'QRIS, OVO, DANA & ShopeePay')
             );
     }
 }

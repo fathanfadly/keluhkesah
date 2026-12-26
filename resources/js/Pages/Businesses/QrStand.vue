@@ -46,7 +46,7 @@ const props = defineProps({
     recentFeedbacks: { type: Array, default: () => [] },
     salesPlans: { type: Array, default: () => [] },
     paymentDriver: { type: String, default: 'manual' },
-    midtransPaymentScope: { type: String, default: 'qris_ewallet' },
+    dokuPaymentScope: { type: String, default: 'qris_ewallet' },
     paymentReturnState: { type: String, default: null },
     manualPayment: { type: Object, default: () => ({}) },
     latestOrder: { type: Object, default: null },
@@ -135,7 +135,7 @@ const activatingQuota = ref(false);
 const checkingPayment = ref(false);
 const copiedResi = ref(false);
 
-// Auto-polling Midtrans status right after returning from Snap payment page
+// Auto-polling DOKU status right after returning from DOKU Checkout page
 const autoPolling = ref(false);
 const pollAttempts = ref(0);
 const pollStatusMessage = ref('');
@@ -194,12 +194,12 @@ onMounted(() => {
         !isDemo.value &&
         props.latestOrder &&
         props.latestOrder.status !== 'paid' &&
-        props.latestOrder.payment_method === 'midtrans' &&
+        props.latestOrder.payment_method === 'doku' &&
         (props.paymentReturnState === 'return' || props.paymentReturnState === 'pending');
 
     if (shouldAutoPoll) {
         autoPolling.value = true;
-        pollStatusMessage.value = 'Menunggu konfirmasi otomatis dari Midtrans...';
+        pollStatusMessage.value = 'Menunggu konfirmasi otomatis dari DOKU...';
         runStatusPollOnce();
         pollTimer = setInterval(runStatusPollOnce, 4000);
     }
@@ -925,7 +925,7 @@ const printStand = () => {
 
             <!-- Right: Checkout (if unpaid), Background Uploader, Template Picker, Downloads, Links, and Stats -->
             <div class="no-print space-y-6 lg:col-span-7">
-                <!-- After-Payment: Fresh Paid Confirmation Hub (right after Midtrans/manual settlement) -->
+                <!-- After-Payment: Fresh Paid Confirmation Hub (right after DOKU/manual settlement) -->
                 <section
                     v-if="paymentReturnState === 'success' && business.is_unlocked && !isStaff && activePaidOrder"
                     class="overflow-hidden rounded-2xl border border-[#26463B]/20 bg-[#26463B] p-5 text-[#F2EBE0] shadow-sm sm:p-6"
@@ -938,7 +938,7 @@ const printStand = () => {
                             <div>
                                 <div class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-[#F2EBE0]">
                                     <ShieldCheck class="h-3 w-3" />
-                                    Pembayaran Lunas • {{ activePaidOrder.payment_method?.startsWith('midtrans') ? 'Midtrans Otomatis' : 'Terverifikasi' }}
+                                    Pembayaran Lunas • {{ activePaidOrder.payment_method?.startsWith('doku') ? 'DOKU Otomatis' : 'Terverifikasi' }}
                                 </div>
                                 <h2 class="mt-1.5 text-lg font-extrabold tracking-tight text-white">
                                     QR &amp; Stand {{ business.name }} Siap Digunakan!
@@ -983,13 +983,13 @@ const printStand = () => {
                     </div>
                 </section>
 
-                <!-- Midtrans Return: Auto-Polling Pending Verification Banner -->
+                <!-- DOKU Return: Auto-Polling Pending Verification Banner -->
                 <section
                     v-if="
                         !isDemo &&
                         latestOrder &&
                         latestOrder.status !== 'paid' &&
-                        latestOrder.payment_method === 'midtrans' &&
+                        latestOrder.payment_method === 'doku' &&
                         (paymentReturnState === 'return' || paymentReturnState === 'pending')
                     "
                     class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs sm:p-5"
@@ -1003,14 +1003,14 @@ const printStand = () => {
                                 <div class="text-xs font-extrabold text-stone-950">
                                     {{
                                         autoPolling
-                                            ? 'Memverifikasi Pembayaran Midtrans Otomatis...'
-                                            : 'Menunggu Penyelesaian Pembayaran Midtrans'
+                                            ? 'Memverifikasi Pembayaran DOKU Otomatis...'
+                                            : 'Menunggu Penyelesaian Pembayaran DOKU'
                                     }}
                                 </div>
                                 <p class="mt-0.5 text-xs leading-relaxed text-stone-600">
                                     {{
                                         pollStatusMessage ||
-                                        'Jika Anda baru saja membayar via QRIS / GoPay / ShopeePay, halaman ini akan otomatis terbuka dalam beberapa detik.'
+                                        'Jika Anda baru saja membayar via QRIS / OVO / DANA / ShopeePay, halaman ini akan otomatis terbuka dalam beberapa detik.'
                                     }}
                                 </p>
                             </div>
@@ -1038,7 +1038,7 @@ const printStand = () => {
                     </div>
                 </section>
 
-                <!-- Midtrans Return: Failed / Canceled Payment Banner -->
+                <!-- DOKU Return: Failed / Canceled Payment Banner -->
                 <section
                     v-if="!isDemo && paymentReturnState === 'failed' && latestOrder && latestOrder.status !== 'paid'"
                     class="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-xs sm:p-5"
@@ -1351,7 +1351,7 @@ const printStand = () => {
                                 {{
                                     checkoutForm.processing
                                         ? 'Memproses Tagihan...'
-                                        : paymentDriver === 'midtrans'
+                                        : paymentDriver === 'doku'
                                           ? `Bayar Otomatis (${formatRupiah(selectedPlanObj?.price ?? 0)})`
                                           : `Buat Tagihan (${formatRupiah(selectedPlanObj?.price ?? 0)})`
                                 }}
@@ -1367,7 +1367,7 @@ const printStand = () => {
                             </a>
 
                             <button
-                                v-if="latestOrder && latestOrder.status !== 'paid' && paymentDriver === 'midtrans'"
+                                v-if="latestOrder && latestOrder.status !== 'paid' && paymentDriver === 'doku'"
                                 type="button"
                                 :disabled="checkingPayment"
                                 @click="checkOrderStatus"
@@ -1379,15 +1379,15 @@ const printStand = () => {
                         </div>
 
                         <p
-                            v-if="paymentDriver === 'midtrans'"
+                            v-if="paymentDriver === 'doku'"
                             class="flex items-center gap-1.5 text-[11px] font-medium text-stone-500"
                         >
                             <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-700" />
                             <span>
                                 {{
-                                    midtransPaymentScope === 'qris_ewallet'
-                                        ? 'Mendukung QRIS (semua m-banking & e-wallet), GoPay, dan ShopeePay • Aktivasi otomatis 24/7 via Midtrans.'
-                                        : 'Mendukung QRIS, GoPay, ShopeePay, Virtual Account Bank & Kartu • Aktivasi otomatis 24/7 via Midtrans.'
+                                    dokuPaymentScope === 'qris_ewallet'
+                                        ? 'Mendukung QRIS (semua m-banking & e-wallet), OVO, DANA, dan ShopeePay • Aktivasi otomatis 24/7 via DOKU.'
+                                        : 'Mendukung QRIS, OVO, DANA, ShopeePay, Virtual Account Bank & Kartu • Aktivasi otomatis 24/7 via DOKU.'
                                 }}
                             </span>
                         </p>

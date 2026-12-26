@@ -76,8 +76,8 @@ class GoogleReviewQrFlowTest extends TestCase
         $payload = json_encode([
             'order_number' => $order->order_number,
             'status' => 'paid',
-            'payment_method' => 'midtrans_qris',
-            'external_ref' => 'MID-TEST-001',
+            'payment_method' => 'doku_qris',
+            'external_ref' => 'DOKU-TEST-001',
         ], JSON_THROW_ON_ERROR);
         $signature = hash_hmac('sha256', $payload, 'test-webhook-secret');
 

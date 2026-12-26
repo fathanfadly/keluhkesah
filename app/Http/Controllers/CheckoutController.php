@@ -216,7 +216,7 @@ class CheckoutController extends Controller
             abort(403);
         }
 
-        $paid = $paymentService->syncMidtransTransactionStatus($order);
+        $paid = $paymentService->syncDokuTransactionStatus($order);
 
         if ($paid) {
             return redirect()
@@ -239,8 +239,8 @@ class CheckoutController extends Controller
             abort(403);
         }
 
-        if ($order->status !== Order::STATUS_PAID && $order->payment_method === 'midtrans') {
-            $paymentService->syncMidtransTransactionStatus($order);
+        if ($order->status !== Order::STATUS_PAID && $order->payment_method === 'doku') {
+            $paymentService->syncDokuTransactionStatus($order);
         }
 
         $fresh = $order->fresh(['business', 'user']);

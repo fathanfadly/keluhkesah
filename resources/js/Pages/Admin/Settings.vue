@@ -24,7 +24,8 @@ import {
 const props = defineProps({
     plans: { type: Array, default: () => [] },
     settings: { type: Object, required: true },
-    midtransConfigured: { type: Boolean, default: false },
+    dokuConfigured: { type: Boolean, default: false },
+    dokuIsProduction: { type: Boolean, default: false },
     webhookUrl: { type: String, default: '' },
 });
 
@@ -155,7 +156,7 @@ const deletePlan = (plan) => {
 // --- Payment & Operational Settings Form ---
 const paymentForm = useForm({
     payment_driver: props.settings.payment_driver || 'manual',
-    midtrans_payment_scope: props.settings.midtrans_payment_scope || 'qris_ewallet',
+    doku_payment_scope: props.settings.doku_payment_scope || 'qris_ewallet',
     web_paywall_enabled: Boolean(props.settings.web_paywall_enabled),
     require_activation_pin: Boolean(props.settings.require_activation_pin),
     bank_name: props.settings.bank_name || '',
@@ -424,7 +425,7 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                 <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
                     <h2 class="text-base font-extrabold text-stone-950">Metode Pembayaran &amp; Paywall</h2>
                     <p class="mt-0.5 text-xs text-stone-500">
-                        Atur apakah pelanggan membayar via transfer manual (verifikasi admin) atau otomatis via Midtrans produksi.
+                        Atur apakah pelanggan membayar via transfer manual (verifikasi admin) atau otomatis via DOKU Checkout.
                     </p>
 
                     <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -436,33 +437,33 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                                     class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
                                 >
                                     <option value="manual">Manual Transfer Bank / QRIS (Verifikasi Admin)</option>
-                                    <option value="midtrans">Midtrans Otomatis (Produksi)</option>
+                                    <option value="doku">DOKU Otomatis (QRIS, E-Wallet &amp; VA)</option>
                                 </select>
                                 <p v-if="paymentForm.errors.payment_driver" class="mt-1.5 text-[11px] font-semibold text-rose-600">
                                     {{ paymentForm.errors.payment_driver }}
                                 </p>
                                 <p
-                                    v-else-if="paymentForm.payment_driver === 'midtrans' && !midtransConfigured"
+                                    v-else-if="paymentForm.payment_driver === 'doku' && !dokuConfigured"
                                     class="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-700"
                                 >
                                     <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
-                                    MIDTRANS_SERVER_KEY produksi belum terdeteksi di .env server.
+                                    DOKU_CLIENT_ID &amp; DOKU_SECRET_KEY belum terdeteksi di .env server.
                                 </p>
                             </div>
 
                             <div>
                                 <label class="mb-1.5 block text-xs font-bold text-stone-800">
-                                    Channel Pembayaran Midtrans
+                                    Channel Pembayaran DOKU
                                 </label>
                                 <select
-                                    v-model="paymentForm.midtrans_payment_scope"
+                                    v-model="paymentForm.doku_payment_scope"
                                     class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none"
                                 >
-                                    <option value="qris_ewallet">QRIS (0,7%) + GoPay &amp; ShopeePay — Hemat Biaya (Rekomendasi)</option>
-                                    <option value="all">Semua Metode (QRIS, E-Wallet, Virtual Account Rp 4.440, Kartu)</option>
+                                    <option value="qris_ewallet">QRIS (0,7%) + OVO, DANA &amp; ShopeePay — Hemat Biaya (Rekomendasi)</option>
+                                    <option value="all">Semua Metode Aktif di Dashboard DOKU (QRIS, E-Wallet, Virtual Account, Kartu)</option>
                                 </select>
                                 <p class="mt-1 text-[11px] leading-relaxed text-stone-500">
-                                    Mode <strong>Hemat Biaya</strong> menjaga potongan sekitar Rp 140–315 per paket (QRIS 0,7%) karena pelanggan bisa bayar pakai semua m-banking &amp; e-wallet via QRIS.
+                                    Mode <strong>Hemat Biaya</strong> menjaga potongan tetap rendah (QRIS 0,7%) karena pelanggan bisa bayar pakai semua m-banking &amp; e-wallet via QRIS.
                                 </p>
                             </div>
                         </div>
@@ -498,27 +499,35 @@ const activePlansCount = computed(() => (props.plans || []).filter((p) => p.is_a
                         </div>
                     </div>
 
-                    <!-- Midtrans Production Readiness & Webhook Info -->
+                    <!-- DOKU Readiness & Webhook Info -->
                     <div class="mt-5 rounded-xl border border-stone-200 bg-[#FAFAF8] p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="text-xs font-bold text-stone-900">Status Integrasi Midtrans Produksi</div>
+                            <div class="text-xs font-bold text-stone-900">Status Integrasi DOKU Checkout</div>
                             <span
                                 class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                                 :class="
-                                    midtransConfigured
-                                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                    dokuConfigured
+                                        ? dokuIsProduction
+                                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                            : 'bg-sky-50 text-sky-800 ring-1 ring-sky-200'
                                         : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
                                 "
                             >
-                                <CheckCircle2 v-if="midtransConfigured" class="h-3 w-3" />
+                                <CheckCircle2 v-if="dokuConfigured" class="h-3 w-3" />
                                 <AlertTriangle v-else class="h-3 w-3" />
-                                {{ midtransConfigured ? 'Server Key Produksi Siap' : 'Server Key Produksi Belum Diisi di .env' }}
+                                {{
+                                    dokuConfigured
+                                        ? dokuIsProduction
+                                            ? 'DOKU Produksi Siap'
+                                            : 'DOKU Sandbox Siap'
+                                        : 'Client ID & Secret Key DOKU Belum Diisi di .env'
+                                }}
                             </span>
                         </div>
 
                         <div class="mt-3">
                             <div class="mb-1 text-[11px] font-semibold text-stone-600">
-                                Payment Notification URL (Tempel di Midtrans Dashboard → Settings → Configuration)
+                                Notification URL (Tempel di DOKU Dashboard → Configuration → Notification URL)
                             </div>
                             <div class="flex flex-col gap-2 sm:flex-row">
                                 <input

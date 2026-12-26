@@ -26,7 +26,7 @@ class SiteConfigService
             'web_paywall_enabled' => (bool) config('sales.web_paywall_enabled', true),
             'require_activation_pin' => (bool) config('sales.require_activation_pin', false),
             'payment_driver' => (string) config('sales.payment.driver', 'manual'),
-            'midtrans_payment_scope' => (string) config('sales.payment.midtrans.payment_scope', 'qris_ewallet'),
+            'doku_payment_scope' => (string) config('sales.payment.doku.payment_scope', 'qris_ewallet'),
             'bank_name' => (string) config('sales.payment.manual.bank_name', 'BCA / QRIS'),
             'bank_account' => (string) config('sales.payment.manual.account_number', '1234567890'),
             'bank_holder' => (string) config('sales.payment.manual.account_holder', 'Keluh Kesah Digital'),
@@ -201,29 +201,40 @@ class SiteConfigService
     {
         $driver = (string) $this->get('payment_driver', 'manual');
 
-        return in_array($driver, ['manual', 'midtrans'], true) ? $driver : 'manual';
+        return in_array($driver, ['manual', 'doku'], true) ? $driver : 'manual';
     }
 
-    public function midtransPaymentScope(): string
+    public function dokuPaymentScope(): string
     {
-        $scope = (string) $this->get('midtrans_payment_scope', 'qris_ewallet');
+        $scope = (string) $this->get('doku_payment_scope', 'qris_ewallet');
 
         return in_array($scope, ['qris_ewallet', 'all'], true) ? $scope : 'qris_ewallet';
     }
 
     /**
-     * Return allowed Midtrans Snap `enabled_payments` channels, or null for all active dashboard methods.
+     * Return allowed DOKU Checkout `payment_method_types` channels, or null for all active dashboard methods.
      *
      * @return array<int, string>|null
      */
-    public function midtransEnabledPayments(): ?array
+    public function dokuPaymentMethodTypes(): ?array
     {
-        if ($this->midtransPaymentScope() === 'all') {
+        if ($this->dokuPaymentScope() === 'all') {
             return null;
         }
 
-        // Low-fee QRIS (0.7%) + popular e-wallets (GoPay/ShopeePay 2%) — avoids flat Rp 4.440 VA fee on Rp 20k-45k orders
-        return ['other_qris', 'gopay', 'shopeepay'];
+        // Low-fee QRIS + popular Indonesian e-wallets (avoids flat VA fee on Rp 20k-45k orders)
+        return ['QRIS', 'EMONEY_OVO', 'EMONEY_SHOPEE_PAY', 'EMONEY_DANA'];
+    }
+
+    public function isDokuConfigured(): bool
+    {
+        return filled(config('sales.payment.doku.client_id'))
+            && filled(config('sales.payment.doku.secret_key'));
+    }
+
+    public function isDokuProduction(): bool
+    {
+        return (bool) config('sales.payment.doku.is_production', false);
     }
 
     /**

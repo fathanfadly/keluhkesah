@@ -7,10 +7,17 @@ use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class PaymentService
 {
+    public const DOKU_PRODUCTION_BASE_URL = 'https://api.doku.com';
+
+    public const DOKU_SANDBOX_BASE_URL = 'https://api-sandbox.doku.com';
+
+    public const DOKU_CHECKOUT_PATH = '/checkout/v1/payment';
+
     public function __construct(
         protected SiteConfigService $siteConfig,
     ) {}
@@ -23,6 +30,13 @@ class PaymentService
     public function plans(): array
     {
         return $this->siteConfig->activePlans();
+    }
+
+    public function dokuBaseUrl(): string
+    {
+        return $this->siteConfig->isDokuProduction()
+            ? self::DOKU_PRODUCTION_BASE_URL
+            : self::DOKU_SANDBOX_BASE_URL;
     }
 
     /**
@@ -56,11 +70,11 @@ class PaymentService
             ->latest()
             ->first();
 
-        // Reuse pending order only if plan, amount, and driver match and it hasn't been sent with a different Midtrans amount
+        // Reuse pending order only if plan, amount, and driver match and it hasn't been sent with a different DOKU session
         $canReuse = $existingPending
             && $existingPending->plan_code === $planCode
             && (int) $existingPending->amount === $amount
-            && ! ($driver === 'midtrans' && filled($existingPending->payment_url));
+            && ! ($driver === 'doku' && filled($existingPending->payment_url));
 
         if ($canReuse) {
             $order = $existingPending;
@@ -76,7 +90,7 @@ class PaymentService
                 'shipping_notes' => $isPhysical ? ($shipping['shipping_notes'] ?? $order->shipping_notes) : null,
             ])->save();
         } else {
-            // If there was a previous unpaid order for a different plan or stale Midtrans token, mark it expired cleanly
+            // If there was a previous unpaid order for a different plan or stale gateway link, mark it expired cleanly
             if ($existingPending && $existingPending->status === Order::STATUS_PENDING) {
                 $existingPending->forceFill(['status' => Order::STATUS_EXPIRED])->save();
             }
@@ -100,20 +114,20 @@ class PaymentService
                 'shipping_postal_code' => $isPhysical ? ($shipping['shipping_postal_code'] ?? null) : null,
                 'shipping_notes' => $isPhysical ? ($shipping['shipping_notes'] ?? null) : null,
                 'status' => Order::STATUS_PENDING,
-                'payment_method' => $driver === 'midtrans' ? 'midtrans' : 'manual_transfer',
+                'payment_method' => $driver === 'doku' ? 'doku' : 'manual_transfer',
             ]);
         }
 
-        if ($driver === 'midtrans') {
-            if (blank(config('sales.payment.midtrans.server_key'))) {
-                throw new RuntimeException('Pembayaran Midtrans belum aktif di server (MIDTRANS_SERVER_KEY belum diatur). Hubungi admin atau gunakan mode Manual.');
+        if ($driver === 'doku') {
+            if (! $this->siteConfig->isDokuConfigured()) {
+                throw new RuntimeException('Pembayaran DOKU belum aktif di server (DOKU_CLIENT_ID dan DOKU_SECRET_KEY belum diatur). Hubungi admin atau gunakan mode Manual.');
             }
 
-            $snap = $this->createMidtransSnapTransaction($order, $user, $plan);
+            $checkout = $this->createDokuCheckoutPayment($order, $user, $plan);
             $order->forceFill([
-                'payment_method' => 'midtrans',
-                'external_ref' => $snap['token'] ?? $order->external_ref,
-                'payment_url' => $snap['redirect_url'] ?? $order->payment_url,
+                'payment_method' => 'doku',
+                'external_ref' => $checkout['token_id'] ?? $order->external_ref,
+                'payment_url' => $checkout['payment_url'] ?? $order->payment_url,
             ])->save();
         }
 
@@ -121,111 +135,162 @@ class PaymentService
     }
 
     /**
-     * Call Midtrans Snap v1 API to generate a hosted payment redirect URL.
+     * Call DOKU Checkout v1 API (`POST /checkout/v1/payment`) to create a hosted payment URL.
      *
      * @param  array<string, mixed>  $plan
-     * @return array{token: string|null, redirect_url: string}
+     * @return array{token_id: string|null, payment_url: string}
      */
-    protected function createMidtransSnapTransaction(Order $order, User $user, array $plan): array
+    protected function createDokuCheckoutPayment(Order $order, User $user, array $plan): array
     {
-        $serverKey = (string) config('sales.payment.midtrans.server_key');
-        if (str_starts_with($serverKey, 'SB-')) {
-            throw new RuntimeException('Kunci Midtrans sandbox tidak diperbolehkan. Gunakan kunci Midtrans produksi.');
+        $clientId = trim((string) config('sales.payment.doku.client_id'));
+        $secretKey = trim((string) config('sales.payment.doku.secret_key'));
+
+        if ($clientId === '' || $secretKey === '') {
+            throw new RuntimeException('Konfigurasi DOKU_CLIENT_ID atau DOKU_SECRET_KEY belum lengkap.');
         }
 
-        $endpoint = 'https://app.midtrans.com/snap/v1/transactions';
-
-        $payload = [
-            'transaction_details' => [
-                'order_id' => $order->order_number,
-                'gross_amount' => (int) $order->amount,
-            ],
-            'item_details' => [
-                [
-                    'id' => $plan['code'],
-                    'price' => (int) $order->amount,
-                    'quantity' => 1,
-                    'name' => mb_substr((string) $plan['name'], 0, 50),
-                ],
-            ],
-            'customer_details' => [
-                'first_name' => $order->shipping_name ?: $user->name,
-                'email' => $user->email,
-                'phone' => $order->shipping_phone ?: ($user->phone ?: ''),
-            ],
-            'expiry' => [
-                'unit' => 'hours',
-                'duration' => 24,
-            ],
-            'callbacks' => [
-                'finish' => route('businesses.qr', ['business' => $order->business_id, 'payment' => 'return', 'order' => $order->order_number]),
-                'unfinish' => route('businesses.qr', ['business' => $order->business_id, 'payment' => 'pending', 'order' => $order->order_number]),
-                'error' => route('businesses.qr', ['business' => $order->business_id, 'payment' => 'failed', 'order' => $order->order_number]),
-            ],
+        $dueMinutes = max(15, (int) config('sales.payment.doku.payment_due_minutes', 1440));
+        $paymentBlock = [
+            'payment_due_date' => $dueMinutes,
         ];
 
-        $enabledPayments = $this->siteConfig->midtransEnabledPayments();
-        if (! empty($enabledPayments)) {
-            $payload['enabled_payments'] = $enabledPayments;
+        $methodTypes = $this->siteConfig->dokuPaymentMethodTypes();
+        if (! empty($methodTypes)) {
+            $paymentBlock['payment_method_types'] = $methodTypes;
         }
 
-        if ($order->isPhysicalNfc() && filled($order->shipping_address)) {
-            $payload['customer_details']['shipping_address'] = [
-                'first_name' => $order->shipping_name ?: $user->name,
-                'phone' => $order->shipping_phone ?: '',
-                'address' => mb_substr((string) $order->shipping_address, 0, 200),
-                'city' => (string) ($order->shipping_city ?: ''),
-                'postal_code' => (string) ($order->shipping_postal_code ?: ''),
-                'country_code' => 'IDN',
-            ];
+        $rawPhone = (string) ($order->shipping_phone ?: ($user->phone ?: ''));
+        $cleanPhone = preg_replace('/\D+/', '', $rawPhone) ?: '';
+        if (str_starts_with($cleanPhone, '0')) {
+            $cleanPhone = '62'.substr($cleanPhone, 1);
         }
+
+        $customerBlock = array_filter([
+            'id' => 'CUST-'.$user->id,
+            'name' => mb_substr((string) ($order->shipping_name ?: $user->name), 0, 100),
+            'email' => $user->email,
+            'phone' => $cleanPhone !== '' ? $cleanPhone : null,
+            'address' => $order->isPhysicalNfc() && filled($order->shipping_address)
+                ? mb_substr(trim($order->shipping_address.($order->shipping_city ? ', '.$order->shipping_city : '')), 0, 200)
+                : null,
+            'country' => 'ID',
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $payload = [
+            'order' => [
+                'amount' => (int) $order->amount,
+                'invoice_number' => $order->order_number,
+                'currency' => 'IDR',
+                'callback_url' => route('businesses.qr', [
+                    'business' => $order->business_id,
+                    'payment' => 'return',
+                    'order' => $order->order_number,
+                ]),
+                'callback_url_cancel' => route('businesses.qr', [
+                    'business' => $order->business_id,
+                    'payment' => 'failed',
+                    'order' => $order->order_number,
+                ]),
+                'line_items' => [
+                    [
+                        'id' => (string) $plan['code'],
+                        'name' => mb_substr((string) $plan['name'], 0, 50),
+                        'price' => (int) $order->amount,
+                        'quantity' => 1,
+                    ],
+                ],
+            ],
+            'payment' => $paymentBlock,
+            'customer' => $customerBlock,
+        ];
+
+        $rawBody = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (! is_string($rawBody)) {
+            throw new RuntimeException('Gagal menyusun payload pembayaran DOKU.');
+        }
+
+        $requestId = (string) Str::uuid();
+        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $signature = $this->generateDokuSignature(
+            clientId: $clientId,
+            requestId: $requestId,
+            timestamp: $timestamp,
+            requestTarget: self::DOKU_CHECKOUT_PATH,
+            secretKey: $secretKey,
+            rawBody: $rawBody,
+        );
 
         /** @var Response $response */
         $response = Http::timeout(20)
-            ->withBasicAuth($serverKey, '')
             ->acceptJson()
-            ->post($endpoint, $payload);
+            ->withHeaders([
+                'Client-Id' => $clientId,
+                'Request-Id' => $requestId,
+                'Request-Timestamp' => $timestamp,
+                'Signature' => $signature,
+            ])
+            ->withBody($rawBody, 'application/json')
+            ->post($this->dokuBaseUrl().self::DOKU_CHECKOUT_PATH);
 
         if (! $response->successful()) {
-            $err = implode(', ', (array) data_get($response->json(), 'error_messages', ["HTTP {$response->status()}"]));
-            throw new RuntimeException("Gagal membuat sesi pembayaran Midtrans: {$err}");
+            $err = data_get($response->json(), 'error.message')
+                ?: implode(', ', (array) data_get($response->json(), 'message', []))
+                ?: "HTTP {$response->status()}";
+            throw new RuntimeException("Gagal membuat sesi pembayaran DOKU: {$err}");
         }
 
         $data = $response->json() ?? [];
-        $redirectUrl = (string) ($data['redirect_url'] ?? '');
+        $paymentUrl = (string) data_get($data, 'response.payment.url', '');
 
-        if ($redirectUrl === '') {
-            throw new RuntimeException('Midtrans tidak mengembalikan redirect_url pembayaran.');
+        if ($paymentUrl === '') {
+            throw new RuntimeException('DOKU tidak mengembalikan URL halaman pembayaran.');
         }
 
         return [
-            'token' => $data['token'] ?? null,
-            'redirect_url' => $redirectUrl,
+            'token_id' => data_get($data, 'response.payment.token_id')
+                ?: data_get($data, 'response.order.session_id'),
+            'payment_url' => $paymentUrl,
         ];
     }
 
     /**
-     * Actively query Midtrans Transaction Status API (handles return redirect arriving before webhook).
+     * Actively query DOKU Order Status API (`GET /orders/v1/status/{invoice_number}`).
      */
-    public function syncMidtransTransactionStatus(Order $order): bool
+    public function syncDokuTransactionStatus(Order $order): bool
     {
         if ($order->status === Order::STATUS_PAID) {
             return true;
         }
 
-        $serverKey = (string) config('sales.payment.midtrans.server_key');
-        if ($serverKey === '' || str_starts_with($serverKey, 'SB-')) {
+        $clientId = trim((string) config('sales.payment.doku.client_id'));
+        $secretKey = trim((string) config('sales.payment.doku.secret_key'));
+        if ($clientId === '' || $secretKey === '') {
             return false;
         }
 
-        $base = 'https://api.midtrans.com';
+        $targetPath = '/orders/v1/status/'.rawurlencode($order->order_number);
+        $requestId = (string) Str::uuid();
+        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $signature = $this->generateDokuSignature(
+            clientId: $clientId,
+            requestId: $requestId,
+            timestamp: $timestamp,
+            requestTarget: $targetPath,
+            secretKey: $secretKey,
+            rawBody: null,
+        );
 
         try {
             /** @var Response $response */
             $response = Http::timeout(12)
-                ->withBasicAuth($serverKey, '')
                 ->acceptJson()
-                ->get("{$base}/v2/".urlencode($order->order_number).'/status');
+                ->withHeaders([
+                    'Client-Id' => $clientId,
+                    'Request-Id' => $requestId,
+                    'Request-Timestamp' => $timestamp,
+                    'Signature' => $signature,
+                ])
+                ->get($this->dokuBaseUrl().$targetPath);
         } catch (\Throwable) {
             return false;
         }
@@ -235,53 +300,97 @@ class PaymentService
         }
 
         $payload = $response->json() ?? [];
-        $txStatus = strtolower((string) ($payload['transaction_status'] ?? ''));
-        $fraudStatus = strtolower((string) ($payload['fraud_status'] ?? 'accept'));
-        $paidAmount = (int) round((float) ($payload['gross_amount'] ?? 0));
+        $txStatus = strtoupper((string) data_get($payload, 'transaction.status', ''));
+        $orderStatus = strtoupper((string) data_get($payload, 'order.status', ''));
+        $paidAmount = (int) round((float) data_get($payload, 'order.amount', 0));
+        $channelId = strtolower((string) (data_get($payload, 'channel.id') ?: data_get($payload, 'service.id') ?: 'checkout'));
+        $externalRef = (string) (data_get($payload, 'transaction.original_request_id') ?: $order->external_ref);
 
-        if (($txStatus === 'settlement' || ($txStatus === 'capture' && $fraudStatus === 'accept'))
-            && $paidAmount === (int) $order->amount) {
+        if ($txStatus === 'SUCCESS' && $paidAmount === (int) $order->amount) {
             $order->markAsPaid(
-                paymentMethod: 'midtrans_'.($payload['payment_type'] ?? 'snap'),
-                externalRef: (string) ($payload['transaction_id'] ?? $order->external_ref),
+                paymentMethod: 'doku_'.$channelId,
+                externalRef: $externalRef !== '' ? $externalRef : null,
             );
 
             return true;
         }
 
-        if (in_array($txStatus, ['cancel', 'deny', 'expire'], true) && $order->status !== Order::STATUS_PAID) {
-            $order->forceFill([
-                'status' => $txStatus === 'expire' ? Order::STATUS_EXPIRED : Order::STATUS_FAILED,
-            ])->save();
+        if (($txStatus === 'EXPIRED' || $orderStatus === 'ORDER_EXPIRED') && $order->status !== Order::STATUS_PAID) {
+            $order->forceFill(['status' => Order::STATUS_EXPIRED])->save();
+        } elseif ($txStatus === 'FAILED' && $order->status !== Order::STATUS_PAID) {
+            $order->forceFill(['status' => Order::STATUS_FAILED])->save();
         }
 
         return false;
     }
 
     /**
-     * Verify Midtrans SHA-512 webhook signature.
-     *
-     * @param  array<string, mixed>  $payload
+     * Generate DOKU Non-SNAP HMAC-SHA256 signature (`HMACSHA256=...`).
+     * Includes `Digest:` component for POST requests with a body; omits it for GET requests.
      */
-    public function verifyMidtransSignature(array $payload): bool
+    public function generateDokuSignature(
+        string $clientId,
+        string $requestId,
+        string $timestamp,
+        string $requestTarget,
+        string $secretKey,
+        ?string $rawBody = null,
+    ): string {
+        $components = [
+            "Client-Id:{$clientId}",
+            "Request-Id:{$requestId}",
+            "Request-Timestamp:{$timestamp}",
+            "Request-Target:{$requestTarget}",
+        ];
+
+        if ($rawBody !== null) {
+            $digest = base64_encode(hash('sha256', $rawBody, true));
+            $components[] = "Digest:{$digest}";
+        }
+
+        $stringToSign = implode("\n", $components);
+        $hmac = base64_encode(hash_hmac('sha256', $stringToSign, $secretKey, true));
+
+        return 'HMACSHA256='.$hmac;
+    }
+
+    /**
+     * Verify incoming DOKU HTTP Notification webhook signature.
+     *
+     * @param  array{client_id: string, request_id: string, request_timestamp: string, signature: string}  $headers
+     */
+    public function verifyDokuWebhookSignature(string $rawBody, array $headers, string $requestTarget): bool
     {
-        $serverKey = (string) config('sales.payment.midtrans.server_key');
-        if ($serverKey === '') {
+        $expectedClientId = trim((string) config('sales.payment.doku.client_id'));
+        $secretKey = trim((string) config('sales.payment.doku.secret_key'));
+
+        if ($expectedClientId === '' || $secretKey === '') {
             return false;
         }
 
-        $orderId = (string) ($payload['order_id'] ?? '');
-        $statusCode = (string) ($payload['status_code'] ?? '');
-        $grossAmount = (string) ($payload['gross_amount'] ?? '');
-        $signature = (string) ($payload['signature_key'] ?? '');
+        $clientId = trim((string) ($headers['client_id'] ?? ''));
+        $requestId = trim((string) ($headers['request_id'] ?? ''));
+        $timestamp = trim((string) ($headers['request_timestamp'] ?? ''));
+        $signature = trim((string) ($headers['signature'] ?? ''));
 
-        if ($orderId === '' || $signature === '') {
+        if ($clientId === '' || $requestId === '' || $timestamp === '' || $signature === '') {
             return false;
         }
 
-        $expected = hash('sha512', $orderId.$statusCode.$grossAmount.$serverKey);
+        if (! hash_equals($expectedClientId, $clientId)) {
+            return false;
+        }
 
-        return hash_equals($expected, $signature);
+        $expectedSignature = $this->generateDokuSignature(
+            clientId: $clientId,
+            requestId: $requestId,
+            timestamp: $timestamp,
+            requestTarget: $requestTarget,
+            secretKey: $secretKey,
+            rawBody: $rawBody,
+        );
+
+        return hash_equals($expectedSignature, $signature);
     }
 
     /**

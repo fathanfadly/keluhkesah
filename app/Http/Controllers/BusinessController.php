@@ -296,16 +296,18 @@ class BusinessController extends Controller
             return redirect()->route('admin.businesses.qr', $business);
         }
 
-        // Actively sync Midtrans transaction status when user returns from payment gateway
+        $siteConfig = app(SiteConfigService::class);
+
+        // Actively sync DOKU transaction status when user returns from payment gateway
         $paymentReturnParam = strtolower(trim((string) $request->query('payment', '')));
-        if (in_array($paymentReturnParam, ['return', 'pending'], true) && filled(config('sales.payment.midtrans.server_key'))) {
+        if (in_array($paymentReturnParam, ['return', 'pending'], true) && $siteConfig->isDokuConfigured()) {
             $returnOrderNumber = trim((string) $request->query('order', ''));
             $pendingOrder = $returnOrderNumber !== ''
                 ? $business->orders()->where('order_number', $returnOrderNumber)->first()
                 : $business->orders()->where('status', Order::STATUS_PENDING)->latest()->first();
 
             if ($pendingOrder) {
-                if ($pendingOrder->status === Order::STATUS_PAID || $paymentService->syncMidtransTransactionStatus($pendingOrder)) {
+                if ($pendingOrder->status === Order::STATUS_PAID || $paymentService->syncDokuTransactionStatus($pendingOrder)) {
                     $paidOrder = $pendingOrder->fresh(['user']);
                     $remaining = (int) ($paidOrder->user?->digital_qr_quota ?? 0);
                     $bonusText = $remaining > 0 ? " Sisa kuota barcode usaha Anda: {$remaining} slot." : '';
@@ -398,7 +400,6 @@ class BusinessController extends Controller
             ];
         };
 
-        $siteConfig = app(SiteConfigService::class);
         $validPaymentStates = ['return', 'pending', 'failed', 'success'];
 
         return Inertia::render('Businesses/QrStand', [
@@ -436,7 +437,7 @@ class BusinessController extends Controller
             'recentFeedbacks' => $recentFeedbacks,
             'salesPlans' => array_values($siteConfig->activePlans()),
             'paymentDriver' => $siteConfig->paymentDriver(),
-            'midtransPaymentScope' => $siteConfig->midtransPaymentScope(),
+            'dokuPaymentScope' => $siteConfig->dokuPaymentScope(),
             'paymentReturnState' => in_array($paymentReturnParam, $validPaymentStates, true) ? $paymentReturnParam : null,
             'manualPayment' => $siteConfig->manualPaymentInfo(),
             'latestOrder' => $serializeOrder($latestOrder),

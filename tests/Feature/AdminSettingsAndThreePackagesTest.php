@@ -303,11 +303,14 @@ class AdminSettingsAndThreePackagesTest extends TestCase
                 ->where('site.pricing_title', 'Pilih Paket Terbaik Anda')
             );
 
-        // Switching to midtrans without server key is rejected safely
-        config(['sales.payment.midtrans.server_key' => null]);
+        // Switching to doku without credentials is rejected safely
+        config([
+            'sales.payment.doku.client_id' => null,
+            'sales.payment.doku.secret_key' => null,
+        ]);
         $this->actingAs($admin)
             ->put(route('admin.settings.update'), [
-                'payment_driver' => 'midtrans',
+                'payment_driver' => 'doku',
             ])
             ->assertRedirect(route('admin.settings.index'))
             ->assertSessionHas('error');

@@ -29,6 +29,7 @@ COPY --from=frontend --chown=www-data:www-data /app/public/build ./public/build
 # Ensure all required Laravel writable directories exist
 RUN mkdir -p \
         storage/app/public \
+        storage/app/private \
         storage/framework/cache/data \
         storage/framework/sessions \
         storage/framework/views \

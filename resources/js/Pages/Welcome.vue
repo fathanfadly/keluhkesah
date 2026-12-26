@@ -1200,7 +1200,7 @@ const isPositiveSim = computed(() => simulatedRating.value >= 4);
                         </ul>
                     </div>
 
-                    <!-- Legal Column (Midtrans / Payment Gateway Compliance) -->
+                    <!-- Legal Column (DOKU / Payment Gateway Compliance) -->
                     <div class="md:col-span-3">
                         <p class="text-xs font-bold tracking-wider text-stone-900 uppercase">Kebijakan</p>
                         <ul class="mt-3 space-y-2 text-xs text-stone-600">
